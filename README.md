@@ -1,5 +1,7 @@
 # LLM Architecture Lineage — a term-by-term lexicon
 
+[![build-pdf](https://github.com/xiaoshaoning/llm-architecture-lineage/actions/workflows/build-pdf.yml/badge.svg)](https://github.com/xiaoshaoning/llm-architecture-lineage/actions/workflows/build-pdf.yml)
+
 A study of the technical vocabulary behind Sebastian Raschka's timeline chart
 *How LLMs build on each other* (Ahead of AI, 12 December 2026): where each mechanism came from,
 what it computes, and how the chart claims it travelled between U.S. and Chinese labs.
