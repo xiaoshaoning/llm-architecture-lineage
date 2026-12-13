@@ -69,7 +69,7 @@ make clean  # remove aux/log files
             "How LLMs Build on Each Other"},
   year   = {2026},
   note   = {Compiled from the source chart and primary literature},
-  url    = {https://github.com/<your-user>/llm-lineage}
+  url    = {https://github.com/xiaoshaoning/llm-architecture-lineage}
 }
 ```
 
