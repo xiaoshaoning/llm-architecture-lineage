@@ -14,11 +14,17 @@ what it computes, and how the chart claims it travelled between U.S. and Chinese
 
 | Path | Contents |
 |---|---|
-| `paper/llm-architecture-lexicon.en.tex` / `.pdf` | English paper (pdflatex), 12 pp., 37 references, 47-row term ledger |
+| `paper/llm-architecture-lexicon.en.tex` / `.pdf` | English paper (pdflatex), 12 pp. |
 | `paper/llm-architecture-lexicon.zh.tex` / `.pdf` | Chinese translation (xelatex + ctex), 13 pp. |
+| `paper/refs.bib` | All 37 references — one copy, used by both editions |
+| `data/ledger.csv` | The term ledger as data: 46 rows, both languages, source, date, status |
+| `tools/build_ledger.py` | Renders `data/ledger.csv` into the two `longtable` fragments |
 | `paper/figures/raschka-llm-lineage-chart-2026.png` | The source chart, reproduced with attribution |
 | `Makefile` | Build both PDFs |
 | `.github/workflows/build-pdf.yml` | CI that rebuilds and uploads both PDFs |
+
+Each edition therefore contains only what is specific to it: the prose, the title block, and one
+`\input` for the ledger. The bibliography and the term data exist once.
 
 ## Argument in brief
 
@@ -39,20 +45,25 @@ Every term was traced to a primary source by searching arXiv for the title print
 abstract, first-submission date and authors were recorded. Chart dates match arXiv submission dates
 to within days, which is evidence the chart was drawn from the papers.
 
-Rows that could be sourced only to model cards, blogs, or the chart itself are marked **†** in the
-ledger and are described no further than the chart asserts. Nine such labels exist (e.g. *quantile
-balancing*, *Marlin Mochi*, *multi-head hashing*); they are flagged as leads to verify, not as facts.
+Rows that could be sourced only to model cards, blogs, or the chart itself are marked **†**
+(`status = chart` in `data/ledger.csv`) and are described no further than the chart asserts — they
+are leads to verify, not facts. The current count is whatever the ledger says it is: `make` derives
+the table from the CSV rather than from a number written down here.
 
 ## Build
 
-Requires TeX Live 2024+ with `ctex` (for the Chinese edition).
+Requires TeX Live 2024+ with `ctex` (Chinese edition), BibTeX, and Python 3.
+`make` finds a working interpreter itself (`python3` or `python`).
 
 ```bash
-make en     # pdflatex, twice
-make zh     # xelatex, twice  (needs CJK fonts: ctex picks Fandol on Linux, SimSun on Windows)
-make        # both
-make clean  # remove aux/log files
+make        # ledger from CSV, then both editions (pdflatex/xelatex + bibtex)
+make en     # English only
+make zh     # Chinese only (CJK fonts: ctex picks Fandol on Linux, SimSun on Windows)
+make clean  # remove aux/log/bbl files and paper/generated/
 ```
+
+To change a citation or a term's status, edit `paper/refs.bib` or `data/ledger.csv` — never the
+`.tex` files, which no longer contain either.
 
 ## Attribution and licence
 

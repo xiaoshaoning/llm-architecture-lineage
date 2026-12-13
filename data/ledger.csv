@@ -1,0 +1,47 @@
+term_en,term_zh,arxiv,date,status,note_en,note_zh
+Transformer,Transformer,1706.03762,2017-06-12,arxiv,"attention only, no recurrence",仅注意力，无循环
+GPT,GPT,,2018-06-11,blog,"decoder-only, 12 layers",仅解码器，12 层
+Universal Transformer,Universal Transformer,1807.03819,2018-07-10,arxiv,"recurrent depth, per-position halting",循环深度，逐位置停机
+RMSNorm,RMSNorm,1910.07467,2019-10-16,arxiv,drops mean-centring,去除减均值
+MQA,MQA,1911.02150,2019-11-06,arxiv,one KV head,单一键值头
+SwiGLU,SwiGLU,2002.05202,2020-02-12,arxiv,gated FFN,门控前馈
+Longformer,Longformer,2004.05150,2020-04-10,arxiv,local window + global tokens,局部窗口＋全局 token
+RoPE / RoFormer,RoPE / RoFormer,2104.09864,2021-04-20,arxiv,"rotation, relative in effect",旋转，效果上相对
+Primer,Primer,2109.08668,2021-09-17,arxiv,"depthwise conv on Q/K/V, ReLU$^2$",Q/K/V 上深度卷积，ReLU$^2$
+N-Grammer,N-Grammer,2207.06366,2022-07-13,arxiv,latent n-grams,隐空间 n-gram
+LLaMA,LLaMA,2302.13971,2023-02-27,arxiv,RoPE + RMSNorm + SwiGLU,RoPE + RMSNorm + SwiGLU
+ViT-22B (QK-Norm),ViT-22B (QK-Norm),2302.05442,2023-02-10,arxiv,QK normalisation at scale,大规模下之 QK 归一化
+GQA,GQA,2305.13245,2023-05-22,arxiv,intermediate KV heads + uptraining,中间键值头数＋升训
+Attention sinks,注意力汇,2309.17453,2023-09-29,arxiv,StreamingLLM,StreamingLLM
+Mamba / Mamba-2,Mamba / Mamba-2,2312.00752 / 2405.21060,,arxiv,"SSM, state space duality",SSM，状态空间对偶
+DeepSeekMoE,DeepSeekMoE,2401.06066,2024-01-11,arxiv,fine-grained + shared expert,细粒度＋共享专家
+MTP,MTP,2404.19737,2024-04-30,arxiv,$n$ heads on shared trunk,共享主干上 $n$ 个输出头
+DeepSeek-V2 (MLA),DeepSeek-V2 (MLA),2405.04434,2024-05-07,arxiv,KV cached as latent vector,键值以隐向量缓存
+Loss-Free Balancing,无辅助损失均衡,2408.15664,2024-08-28,arxiv,"routing bias, no aux loss",路由偏置，无辅助损失
+OLMoE,OLMoE,2409.02060,2024-09-03,arxiv,"8 of 64 experts, 1B active",8/64 专家，激活 1B
+Gated DeltaNet,Gated DeltaNet,2412.06464,2024-12-09,arxiv,gate + delta rule on Mamba2,Mamba2 上门控＋delta 规则
+DeepSeek-V3,DeepSeek-V3,2412.19437,2024-12-27,arxiv,"MLA + MoE + MTP, 671B/37B",MLA + MoE + MTP，671B/37B
+Qwen3,Qwen3,2505.09388,2025-05-14,arxiv,"QK-Norm, thinking modes",QK-Norm，思考模式
+Gated attention,门控注意力,2505.06708,2025-05-10,arxiv,"sigmoid output gate, sink-free",sigmoid 输出门，无汇
+Kimi K2,Kimi K2,2507.20534,2025-07-28,arxiv,"1T/32B, MuonClip QK-clip",1T/32B，MuonClip QK-clip
+gpt-oss-120b,gpt-oss-120b,,2025-08-05,blog,"learned sinks, 128-token window",学习汇，128-token 窗口
+Qwen3-Next,Qwen3-Next,,2025-09-11,blog,36 GDN + 12 gated GQA,36 GDN + 12 门控 GQA
+Kimi Linear (KDA),Kimi Linear (KDA),2510.26692,2025-10-30,arxiv,channel-wise gating,逐通道门控
+DeepSeek-V3.2 (DSA),DeepSeek-V3.2 (DSA),2512.02556,2025-12-02,arxiv,"sparse attention, 2k tokens/query",稀疏注意力，2k token/查询
+Nemotron 3 (LatentMoE),Nemotron 3 (LatentMoE),2512.20856,2025-12-24,arxiv,MoE hybrid Mamba--Transformer,MoE 混合 Mamba--Transformer
+MiMo-V2-Flash,MiMo-V2-Flash,2601.02780,2026-01-06,arxiv,"SWA 5:1, 128-token window",SWA 5:1，128-token 窗口
+GLM-5,GLM-5,2602.15763,2026-02-17,arxiv,adopts DSA,采用 DSA
+DFlash,DFlash,2602.06036,2026-02-05,arxiv,block-diffusion drafting,块扩散起草
+Attention Residuals,Attention Residuals,2603.15031,2026-03-16,arxiv,softmax over depth,跨深度 softmax
+Muse Spark,Muse Spark,2606.12429,2026-05-14,arxiv,safety report only,仅安全报告
+DSpark,DSpark,2607.05147,2026-07-06,arxiv,semi-autoregressive drafting,半自回归起草
+Kimi K3,Kimi K3,2607.24653,2026-07-27,arxiv,"2.8T/104B, KDA + AttnRes",2.8T/104B，KDA + AttnRes
+Trinity Large Base,Trinity Large Base,,,chart,sigmoid output gate (chart),sigmoid 输出门（据图）
+Inkling 2 Small / Mini,Inkling 2 Small / Mini,,,chart,"block AttnRes, layer repetition",分块 AttnRes，层重复
+Marlin Mochi,Marlin Mochi,,,chart,router-score quantiles,路由分数分位数
+Quantile balancing,分位数均衡,,,chart,"attributed to J.~Su, Feb 2026",图中归于苏剑林，2026-02
+Olmicro,Olmicro,,,chart,DeltaNet + gated GQA,DeltaNet + 门控 GQA
+Amazon Ergo,Amazon Ergo,,,chart,"1.1T, routing bias, shared expert",1.1T，路由偏置，共享专家
+Qwen4 / 3.8-Flash-Next,Qwen4 / 3.8-Flash-Next,,,chart,"n-gram PLE, 3:1 hybrid",n-gram PLE，3:1 混合
+GLM-5.4,GLM-5.4,,,chart,middle 28 layers repeated,中间 28 层重复
+Multi-head hashing,多头哈希,,,chart,rail tag only,仅为导轨标签

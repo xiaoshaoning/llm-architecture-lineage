@@ -1,3 +1,6 @@
+# generated LaTeX fragments (built from data/ledger.csv)
+paper/generated/
+
 # LaTeX build artefacts
 *.aux
 *.log

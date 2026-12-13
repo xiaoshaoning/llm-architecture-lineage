@@ -13,6 +13,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Render the term ledger from data/ledger.csv
+        run: python tools/build_ledger.py
+
       - name: Build English edition (pdflatex)
         uses: xu-cheng/latex-action@v3
         with:

@@ -402,72 +402,8 @@ these as dotted lines, which is the honest rendering: the designs agree, the cit
 always exist.
 \end{enumerate}
 
-{\small
-\begin{longtable}{@{}p{4.3cm}p{2.0cm}p{1.35cm}p{6.2cm}@{}}
-\caption{Term ledger. ``arXiv'' = primary source located and read; ``blog'' = official
-announcement only; \unver{} = chart-only, no primary source found. Dates are first arXiv
-submission where applicable.}
-\label{tab:ledger}\\[2pt]
-\toprule
-Term & Origin & Src & Note \\
-\midrule
-\endfirsthead
-\multicolumn{4}{@{}l}{\small\emph{Table 1, continued}}\\
-\toprule
-Term & Origin & Src & Note \\
-\midrule
-\endhead
-\bottomrule
-\endlastfoot
+\input{generated/ledger.en.tex}
 
-Transformer & 1706.03762, 2017-06-12 & arXiv & attention only, no recurrence \\
-GPT & 2018-06-11 & blog & decoder-only, 12 layers \\
-Universal Transformer & 1807.03819, 2018-07-10 & arXiv & recurrent depth, per-position halting \\
-RMSNorm & 1910.07467, 2019-10-16 & arXiv & drops mean-centring \\
-MQA & 1911.02150, 2019-11-06 & arXiv & one KV head \\
-SwiGLU & 2002.05202, 2020-02-12 & arXiv & gated FFN \\
-Longformer & 2004.05150, 2020-04-10 & arXiv & local window + global tokens \\
-RoPE / RoFormer & 2104.09864, 2021-04-20 & arXiv & rotation, relative in effect \\
-Primer & 2109.08668, 2021-09-17 & arXiv & depthwise conv on Q/K/V, ReLU$^2$ \\
-N-Grammer & 2207.06366, 2022-07-13 & arXiv & latent n-grams \\
-LLaMA & 2302.13971, 2023-02-27 & arXiv & RoPE + RMSNorm + SwiGLU \\
-ViT-22B (QK-Norm) & 2302.05442, 2023-02-10 & arXiv & QK normalisation at scale \\
-GQA & 2305.13245, 2023-05-22 & arXiv & intermediate KV heads + uptraining \\
-Attention sinks & 2309.17453, 2023-09-29 & arXiv & StreamingLLM \\
-Mamba / Mamba-2 & 2312.00752 / 2405.21060 & arXiv & SSM, state space duality \\
-DeepSeekMoE & 2401.06066, 2024-01-11 & arXiv & fine-grained + shared expert \\
-MTP & 2404.19737, 2024-04-30 & arXiv & $n$ heads on shared trunk \\
-DeepSeek-V2 (MLA) & 2405.04434, 2024-05-07 & arXiv & KV cached as latent vector \\
-Loss-Free Balancing & 2408.15664, 2024-08-28 & arXiv & routing bias, no aux loss \\
-OLMoE & 2409.02060, 2024-09-03 & arXiv & 8 of 64 experts, 1B active \\
-Gated DeltaNet & 2412.06464, 2024-12-09 & arXiv & gate + delta rule on Mamba2 \\
-DeepSeek-V3 & 2412.19437, 2024-12-27 & arXiv & MLA + MoE + MTP, 671B/37B \\
-Qwen3 & 2505.09388, 2025-05-14 & arXiv & QK-Norm, thinking modes \\
-Gated attention & 2505.06708, 2025-05-10 & arXiv & sigmoid output gate, sink-free \\
-Kimi K2 & 2507.20534, 2025-07-28 & arXiv & 1T/32B, MuonClip QK-clip \\
-gpt-oss-120b & 2025-08-05 & blog & learned sinks, 128-token window \\
-Qwen3-Next & 2025-09-11 & blog & 36 GDN + 12 gated GQA \\
-Kimi Linear (KDA) & 2510.26692, 2025-10-30 & arXiv & channel-wise gating \\
-DeepSeek-V3.2 (DSA) & 2512.02556, 2025-12-02 & arXiv & sparse attention, 2k tokens/query \\
-Nemotron 3 (LatentMoE) & 2512.20856, 2025-12-24 & arXiv & MoE hybrid Mamba--Transformer \\
-MiMo-V2-Flash & 2601.02780, 2026-01-06 & arXiv & SWA 5:1, 128-token window \\
-GLM-5 & 2602.15763, 2026-02-17 & arXiv & adopts DSA \\
-DFlash & 2602.06036, 2026-02-05 & arXiv & block-diffusion drafting \\
-Attention Residuals & 2603.15031, 2026-03-16 & arXiv & softmax over depth \\
-Muse Spark & 2606.12429, 2026-05-14 & arXiv & safety report only \\
-DSpark & 2607.05147, 2026-07-06 & arXiv & semi-autoregressive drafting \\
-Kimi K3 & 2607.24653, 2026-07-27 & arXiv & 2.8T/104B, KDA + AttnRes \\
-Trinity Large Base & --- & \unver & sigmoid output gate (chart) \\
-Inkling 2 Small / Mini & --- & \unver & block AttnRes, layer repetition \\
-Marlin Mochi & --- & \unver & router-score quantiles \\
-Quantile balancing & --- & \unver & attributed to J.~Su, Feb 2026 \\
-Olmicro & --- & \unver & DeltaNet + gated GQA \\
-Amazon Ergo & --- & \unver & 1.1T, routing bias, shared expert \\
-Qwen4 / 3.8-Flash-Next & --- & \unver & n-gram PLE, 3:1 hybrid \\
-GLM-5.4 & --- & \unver & middle 28 layers repeated \\
-Multi-head hashing & --- & \unver & rail tag only \\
-\end{longtable}
-}
 
 
 \section{What the chart gets right, and where to be careful}
@@ -494,78 +430,9 @@ roughly 3:1), and a \emph{capacity budget} (fine-grained experts, shared experts
 bias-based balancing). The 2026 models differ in implementation and agree in arithmetic, which is
 why the right-hand column of the chart looks, at a glance, like one design drawn five times.
 
-\begin{thebibliography}{99}\small
+\nocite{*}
+\bibliographystyle{unsrt}
+\bibliography{refs}
 
-\bibitem{transformer} A.~Vaswani, N.~Shazeer, N.~Parmar, J.~Uszkoreit, L.~Jones, A.~Gomez,
-{\L}.~Kaiser, I.~Polosukhin. Attention Is All You Need. arXiv:1706.03762, 2017.
-\bibitem{ut} M.~Dehghani, S.~Gouws, O.~Vinyals, J.~Uszkoreit, {\L}.~Kaiser. Universal Transformers.
-arXiv:1807.03819, 2018.
-\bibitem{rmsnorm} B.~Zhang, R.~Sennrich. Root Mean Square Layer Normalization. arXiv:1910.07467, 2019.
-\bibitem{mqa} N.~Shazeer. Fast Transformer Decoding: One Write-Head is All You Need.
-arXiv:1911.02150, 2019.
-\bibitem{swiglu} N.~Shazeer. GLU Variants Improve Transformer. arXiv:2002.05202, 2020.
-\bibitem{longformer} I.~Beltagy, M.~E.~Peters, A.~Cohan. Longformer: The Long-Document Transformer.
-arXiv:2004.05150, 2020.
-\bibitem{roformer} J.~Su, Y.~Lu, S.~Pan, A.~Murtadha, B.~Wen, Y.~Liu. RoFormer: Enhanced Transformer
-with Rotary Position Embedding. arXiv:2104.09864, 2021.
-\bibitem{primer} D.~R.~So, W.~Ma\'nke, H.~Liu, Z.~Dai, N.~Shazeer, Q.~Le. Primer: Searching for
-Efficient Transformers for Language Modeling. arXiv:2109.08668, 2021.
-\bibitem{ngrammer} A.~Roy, R.~Anil, G.~Lai, B.~Lee, J.~Zhao, S.~Zhang, S.~Wang, Y.~Wu. N-Grammer:
-Augmenting Transformers with latent n-grams. arXiv:2207.06366, 2022.
-\bibitem{vit22b} M.~Dehghani, J.~Djolonga, B.~Mustafa, et al. Scaling Vision Transformers to 22
-Billion Parameters. arXiv:2302.05442, 2023.
-\bibitem{llama} H.~Touvron, T.~Lavril, G.~Izacard, X.~Martinet, et al. LLaMA: Open and Efficient
-Foundation Language Models. arXiv:2302.13971, 2023.
-\bibitem{gqa} J.~Ainslie, J.~Lee-Thorp, M.~de Jong, Y.~Zemlyanskiy, F.~Lebr\'on, S.~Sanghai. GQA:
-Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints. arXiv:2305.13245,
-2023.
-\bibitem{sinks} G.~Xiao, Y.~Tian, B.~Chen, S.~Han, M.~Lewis. Efficient Streaming Language Models with
-Attention Sinks. arXiv:2309.17453, 2023.
-\bibitem{mamba} A.~Gu, T.~Dao. Mamba: Linear-Time Sequence Modeling with Selective State Spaces.
-arXiv:2312.00752, 2023.
-\bibitem{dsmoe} D.~Dai, C.~Deng, C.~Zhao, R.~X.~Xu, et al. DeepSeekMoE: Towards Ultimate Expert
-Specialization in Mixture-of-Experts Language Models. arXiv:2401.06066, 2024.
-\bibitem{mtp} F.~Gloeckle, B.~Youbi Idrissi, B.~Rozi\`ere, D.~Lopez-Paz, G.~Synnaeve. Better \&
-Faster Large Language Models via Multi-token Prediction. arXiv:2404.19737, 2024.
-\bibitem{dsv2} DeepSeek-AI. DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts
-Language Model. arXiv:2405.04434, 2024.
-\bibitem{ssd} T.~Dao, A.~Gu. Transformers are SSMs: Generalized Models and Efficient Algorithms
-Through Structured State Space Duality. arXiv:2405.21060, 2024.
-\bibitem{lossfree} L.~Wang, H.~Gao, C.~Zhao, X.~Sun, D.~Dai. Auxiliary-Loss-Free Load Balancing
-Strategy for Mixture-of-Experts. arXiv:2408.15664, 2024.
-\bibitem{olmoe} N.~Muennighoff, L.~Soldaini, D.~Groeneveld, K.~Lo, et al. OLMoE: Open Mixture-of-
-Experts Language Models. arXiv:2409.02060, 2024.
-\bibitem{gdn} S.~Yang, J.~Kautz, A.~Hatamizadeh. Gated Delta Networks: Improving Mamba2 with Delta
-Rule. arXiv:2412.06464, 2024.
-\bibitem{dsv3} DeepSeek-AI. DeepSeek-V3 Technical Report. arXiv:2412.19437, 2024.
-\bibitem{qwen3} A.~Yang, A.~Li, B.~Yang, B.~Zhang, et al. Qwen3 Technical Report. arXiv:2505.09388,
-2025.
-\bibitem{gatedattn} Z.~Qiu, Z.~Wang, B.~Zheng, Z.~Huang, et al. Gated Attention for Large Language
-Models: Non-linearity, Sparsity, and Attention-Sink-Free. arXiv:2505.06708, 2025.
-\bibitem{kimik2} Kimi Team. Kimi K2: Open Agentic Intelligence. arXiv:2507.20534, 2025.
-\bibitem{kimilinear} Kimi Team. Kimi Linear: An Expressive, Efficient Attention Architecture.
-arXiv:2510.26692, 2025.
-\bibitem{dsv32} DeepSeek-AI. DeepSeek-V3.2: Pushing the Frontier of Open Large Language Models.
-arXiv:2512.02556, 2025.
-\bibitem{nemotron3} NVIDIA. NVIDIA Nemotron 3: Efficient and Open Intelligence. arXiv:2512.20856,
-2025.
-\bibitem{mimo} Xiaomi LLM-Core Team. MiMo-V2-Flash Technical Report. arXiv:2601.02780, 2026.
-\bibitem{dflash} J.~Chen, Y.~Liang, Z.~Liu. DFlash: Block Diffusion for Flash Speculative Decoding.
-arXiv:2602.06036, 2026.
-\bibitem{glm5} GLM-5-Team. GLM-5: from Vibe Coding to Agentic Engineering. arXiv:2602.15763, 2026.
-\bibitem{attnres} Kimi Team (G.~Chen, Y.~Zhang, J.~Su, et al.). Attention Residuals.
-arXiv:2603.15031, 2026.
-\bibitem{musepark} C.~Menghini, P.~Ney, H.~Kwisaba, et al. Muse Spark Safety \& Preparedness Report.
-arXiv:2606.12429, 2026.
-\bibitem{dspark} X.~Cheng, X.~Yu, C.~Shao, J.~Li, et al. DSpark: Confidence-Scheduled Speculative
-Decoding with Semi-Autoregressive Generation. arXiv:2607.05147, 2026.
-\bibitem{kimik3} Kimi Team. Kimi K3: Open Frontier Intelligence. arXiv:2607.24653, 2026.
-\bibitem{loopq} R.~Fang, H.-W.~Chen, C.-M.~Cheng, M.-S.~Chen. LoopQ: Quantization for Looped Language
-Models. arXiv:2605.16343, 2026.
-\bibitem{chart} S.~Raschka. How US and Chinese LLMs Build on Each Other. Ahead of AI,
-magazine.sebastianraschka.com, 12 December 2026. Figure: ``How LLMs build on each other'',
-llm-gallery.com.
-
-\end{thebibliography}
 
 \end{document}
