@@ -1,0 +1,570 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{amsmath}
+\hypersetup{colorlinks=true,urlcolor=blue!55!black,linkcolor=black,citecolor=blue!40!black}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\setlist{nosep,leftmargin=1.4em}
+\setlength{\parskip}{0.5em}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{2.5em}
+\newcommand{\hist}[1]{\par\noindent\textbf{Origin.} #1\par}
+\newcommand{\mech}[1]{\par\noindent\textbf{Mechanism.} #1\par}
+\newcommand{\lin}[1]{\par\noindent\textbf{In the lineage chart.} #1\par}
+\newcommand{\unver}{\textsuperscript{\dag}}
+\captionsetup{font=small}
+
+\title{\bfseries A Lexicon of Modern LLM Architecture\\[0.3em]
+\large History and Mechanics of the Components in\\ \emph{``How LLMs Build on Each Other''}}
+\author{Compiled from the source figure and primary literature}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Sebastian Raschka's timeline chart \emph{How LLMs build on each other} compresses nine years of
+architecture work into one picture: roughly 45 model releases and 35 named mechanisms, wired
+together by arrows that denote either a documented citation or a shared design. This document
+takes the chart's vocabulary as its table of contents. For each technical term it records where
+the idea came from (paper, date, authors), what the mechanism computes, and how the chart
+claims it travelled between United States and Chinese labs. Every entry was checked against the
+primary literature where a primary source exists on arXiv; entries that could only be sourced to
+model cards, blogs, or the chart itself are marked \unver{} and described no further than the chart
+asserts. Two structural findings emerge: (i) almost every component in the chart is a
+\emph{post-hoc stabiliser} --- added to fix an instability introduced by the previous scale-up ---
+and (ii) the traffic is genuinely bidirectional, with the rotary embedding, latent attention and
+sparse attention moving China$\to$US, and grouped-query attention, multi-token prediction,
+mixture-of-experts specialisation and gated linear attention moving US$\to$China.
+\end{abstract}
+
+\section{Scope, provenance, and how to read this document}
+
+\subsection{The source}
+
+The chart (Figure~\ref{fig:chart}, reproduced from the article's own image) is organised in three
+vertical bands. The centre is a single time axis from 2017 to 2026: each entry is a date, a model
+name, and a one-line technical claim. The left band lists \emph{U.S.\ organisations} with small
+architecture thumbnails; the right band lists \emph{Chinese organisations}. A grey rail down the
+middle carries \emph{ideas} rather than models (Transformer, GQA, MTP, Mamba-2, \dots), and small
+red tags (RoPE, MLA, expert routing bias, gated delta rule, \dots) name the mechanism that a given
+arrow transfers. The legend states the semantics precisely: \emph{solid arrows} denote a documented
+citation or an explicit statement of reuse in a technical report; \emph{dotted lines} denote two
+models that share a design where no direct link could be established.
+
+That distinction matters for reading the chart as history. Solid arrows are evidence; dotted lines
+are inference. Throughout this document the two are kept apart, and every label for which no
+primary source could be found is marked \unver{}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{figures/raschka-llm-lineage-chart-2026.png}
+\caption{The source chart. Timeline 2017--2026; left, U.S.\ organisations; right, Chinese
+organisations; centre rail, mechanisms. Solid arrows: cited connections; dotted: shared design
+without a known citation. Reproduced from the article for the purpose of this commentary.}
+\label{fig:chart}
+\end{figure}
+
+\subsection{Method and its limits}
+
+For each term, the title given on the chart was searched on arXiv, and the abstract, submission
+date and author list were recorded. Dates on the chart match arXiv first-submission dates to within
+days in every case that could be checked (e.g.\ DFlash 2026-02-05, Attention Residuals 2026-03-16,
+Kimi K3 2026-07-27, DSpark 2026-07-06), which is itself evidence that the chart was built from the
+papers and not from memory. Where a mechanism has a long prehistory the chart's date is the
+\emph{adoption} date rather than the invention date; the earlier invention is noted wherever known.
+
+The chart's densest region --- roughly November 2025 through December 2026 --- is also the least
+settled. Only what the papers state is reported here, and no performance extrapolation is offered. Table~\ref{tab:ledger} at the end of the document is the ledger: every label in the chart, with its source status.
+
+\section{The baseline block}
+
+\hist{The Transformer} was introduced by Vaswani et al.\ in \emph{Attention Is All You Need}
+(arXiv:1706.03762, 12 June 2017) as a sequence-transduction architecture built ``solely on attention
+mechanisms, dispensing with recurrence and convolutions entirely''; it reached 28.4 BLEU on
+WMT\,2014 English--German and trained in far less time than the recurrent baselines. GPT
+(11 June 2018, per the chart) kept only the decoder half: a 12-layer decoder-only stack trained to
+predict the next token, which is the shape almost every model in the chart still has.
+
+\mech{A pre-norm decoder block} --- what the chart's grey rail in fact tracks --- is the
+composition
+\[
+x \leftarrow x + \mathrm{Attn}(\mathrm{Norm}(x)), \qquad
+x \leftarrow x + \mathrm{FFN}(\mathrm{Norm}(x)),
+\]
+with a causal mask inside $\mathrm{Attn}$, learned or rotary positions, and a vocabulary head. Every
+subsequent item in the chart is a modification of exactly one of these five parts: the position
+encoding, the attention map, the attention output, the feed-forward block, the residual path, or the
+objective. Organising the rest of this document by that decomposition is what makes the chart
+readable as a design space rather than a list.
+
+\section{Position: from learned tables to rotations}
+
+\hist{Rotary Position Embedding (RoPE)} was proposed by Jianlin Su, Yu Lu, Shengfeng Pan, Ahmed
+Murtadha, Bo Wen and Yunfeng Liu in \emph{RoFormer} (arXiv:2104.09864, 20 April 2021). The paper
+surveys the then-current options --- learned absolute tables, sinusoidal encodings, relative bias
+--- and proposes instead to encode absolute position \emph{with a rotation matrix} so that the
+inner product between a query and a key depends explicitly on their \emph{relative} offset. That
+single property --- absolute in form, relative in effect --- is why it displaced learned tables.
+
+\mech{For a head of dimension $d$, RoPE splits features into $d/2$ pairs and rotates pair $i$ by
+angle $\theta_i = \text{base}^{-2i/d}$ times the token index $m$. Attention then sees
+$q_m^{\top}k_n = f(m-n)$, a function of the offset only. Nothing is added to the embedding, so
+the operation costs two multiplications and an add per element and can be fused into the kernel;
+long-context extension is a matter of rescaling $\theta_i$, which is why RoPE made context-length
+scaling an engineering dial rather than a retraining problem.}
+
+\lin{RoPE enters the U.S.\ side through LLaMA (arXiv:2302.13971, 27 Feb 2023), whose block is
+RoPE + RMSNorm + SwiGLU --- three components with three different origins, bundled into one
+widely-copied recipe. The chart marks this as its first China$\to$US arrow. By 2026 the exit is
+narrower than the entrance: the chart notes that the only notable transformer-based LLM \emph{not}
+using RoPE is Inkling 2 Small\unver{}, which substitutes a learned relative-position bias, and that
+Muse Spark Open\unver{} restricts RoPE to local layers only. The general pattern --- global RoPE at
+short context, local or interpolated RoPE at long context --- is the same idea MiMo-V2-Flash
+implements with sliding windows (Section~5).}
+
+Two normalisation choices travel with RoPE and merit separate mention, since the chart tags them
+individually. \textbf{RMSNorm} (Zhang \& Sennrich, arXiv:1910.07467, 16 Oct 2019) drops the
+mean-centring of LayerNorm on the argument that re-centring invariance is dispensable, leaving a
+single root-mean-square scale. \textbf{SwiGLU} (Shazeer, \emph{GLU Variants Improve Transformer},
+arXiv:2002.05202, 12 Feb 2020) replaces the feed-forward's single projection with a gated product
+$\mathrm{Swish}(xW_1)\odot(xW_2)$; both were adopted together with RoPE by LLaMA and are now
+near-universal.
+
+\section{Attention topology: sharing KV state}
+
+\hist{Multi-head attention (MHA)} allocates one key and one value per query head. \textbf{Multi-query
+attention (MQA)} (Shazeer, \emph{Fast Transformer Decoding: One Write-Head is All You Need},
+arXiv:1911.02150, 6 Nov 2019) shares a \emph{single} key/value head across all queries, cutting the
+memory-bandwidth cost of re-loading the KV tensors during incremental decoding --- the stated
+motivation is bandwidth, not FLOPs. \textbf{Grouped-query attention (GQA)} (Ainslie, Lee-Thorp, de
+Jong, Zemlyanskiy, Lebrón, Sanghai; arXiv:2305.13245, 22 May 2023) interpolates: an intermediate
+number of KV heads, more than one and fewer than the number of query heads, plus an \emph{uptraining}
+recipe that converts an existing MHA checkpoint in about 5\% of the original pre-training compute.
+
+\mech{The parameter that matters is the ratio $n_q/n_{kv}$. At $n_{kv}=n_q$ nothing is saved; at
+$n_{kv}=1$ the KV cache is minimal but quality degrades; GQA's claim is that most of the cache
+reduction is available at a small quality cost. The chart's DeepSeek LLM 67B entry records the ratio
+explicitly --- 64 query heads, 8 KV heads --- which is the whole mechanism in one line.}
+
+\hist{Multi-head Latent Attention (MLA)} is DeepSeek's alternative to sharing heads at all. It
+appears in \emph{DeepSeek-V2} (arXiv:2405.04434, 7 May 2024; 236B total parameters, 21B active,
+128K context), whose abstract states the design goal directly: ``MLA guarantees efficient inference
+through significantly compressing the Key-Value (KV) cache into a latent vector''.
+
+\mech{Instead of reducing the \emph{number} of KV heads, MLA compresses the KV \emph{content} into a
+low-dimensional latent that is cached, and reconstructs per-head keys and values on the fly by
+up-projection. Cache size then scales with the latent dimension rather than with
+$2 \times n_{kv} \times d_{\text{head}} \times L$, and the reconstruction is linear, so the decode
+kernel stays bandwidth-bound but on far fewer bytes. The price is an extra projection per step and a
+cache that is no longer directly interpretable as keys and values.}
+
+\lin{MLA is the single most-reused Chinese design in the chart: it appears as a rail tag feeding
+DeepSeek-V3 (which also inherits DeepSeekMoE and aux-loss-free balancing, arXiv:2412.19437,
+27 Dec 2024; 671B total, 37B active), then Kimi K2 (arXiv:2507.20534, 28 Jul 2025; 1T total, 32B
+active, 15.5T tokens, MuonClip optimiser with QK-clip), then Instella-MoE\unver{}, whose AMD-side
+modification is an output gate applied to the MLA path. The chart draws the two families as merging
+here: GQA \emph{and} MLA both reduce KV cost, and hybrid models (Section~8) end up using both,
+gated GQA for global layers and linear attention for local ones.}
+
+\textbf{DeepSeek Sparse Attention (DSA)} (DeepSeek-V3.2, arXiv:2512.02556, 2 Dec 2025) is the third
+generation of the same budget: not fewer heads, not a smaller cache, but fewer \emph{tokens} scored
+per query in long context, with the report claiming preserved long-context quality. The chart tags
+DeepSeek-V3.2 as ``up to 2,048 tokens per query'' and shows GLM-5 (arXiv:2602.15763, 17 Feb 2026)
+adopting DSA for its own long-context budget --- a rare case of one Chinese lab citing another's
+attention budget operator.
+
+\section{Sparsity I: mixture of experts and the routing problem}
+
+\hist{Sparse mixture-of-experts} routes each token to $K$ of $N$ experts. \textbf{DeepSeekMoE}
+(Dai et al., arXiv:2401.06066, 11 Jan 2024) argues that conventional top-$K$ routing (GShard-style)
+fails to make experts specialise, and fixes it with two devices: \emph{fine-grained expert
+segmentation} --- split into $mN$ experts and activate $mK$ --- and a \emph{shared expert} that is
+always active and absorbs common knowledge, leaving the routed experts to specialise.
+
+\mech{The compute per token is unchanged ($mK$ small experts instead of $K$ large ones); what changes
+is granularity. Finer experts give the router a finer combinatorial choice, so knowledge
+partitioning improves without increasing FLOPs per token; the shared expert removes the pressure on
+every routed expert to also model generic language. \textbf{OLMoE} (Muennighoff et al.,
+arXiv:2409.02060, 3 Sep 2024) is the fully-open instantiation the chart cites: 7B total, 1B active,
+5T tokens, 64 experts of which 8 are routed per token --- the ``8 of 64'' in the chart's caption ---
+with an analysis showing high routing specialisation.}
+
+\hist{Load balancing} is the failure mode that comes with the design. If the router collapses onto a
+few experts, capacity is wasted and the effective model shrinks. The classical fix is an auxiliary
+loss that penalises imbalance, which works but injects gradients that fight the language-modelling
+objective. \textbf{Loss-Free Balancing} (Wang, Gao, Zhao, Sun; arXiv:2408.15664, 28 Aug 2024)
+proposes instead a per-expert \emph{bias} applied to the routing scores \emph{before} the top-$K$
+decision, updated by a simple rule from observed load --- so balance is enforced by the routing
+argmax and never by a gradient. The chart marks ``expert routing bias'' as a mechanism transferred
+from DeepSeek-V3 outward to Nemotron 3 Super\unver{} and Amazon Ergo\unver{}, which is consistent
+with the paper's framing as a drop-in replacement for the aux loss.
+
+\lin{Two later refinements appear in the 2026 tail. \textbf{LatentMoE} (introduced with
+\emph{NVIDIA Nemotron 3}, arXiv:2512.20856, 24 Dec 2025, in the Super and Ultra models) moves expert
+computation \emph{and} communication into a lower-dimensional latent space; the Nemotron~3 family is
+an MoE hybrid Mamba--Transformer with up to 1M-token context and MTP layers. Kimi K3
+(arXiv:2607.24653, 27 Jul 2026; 2.8T total, 104B active, 1M context) reports ``Stable LatentMoE,
+which effectively activates 16 of 896 routed experts per token''. \textbf{Quantile balancing}\unver{}
+is attributed on the chart to Jianlin Su (22 Feb 2026) and to Marlin Mochi\unver{} (17 Nov 2026,
+``balances expert load with router-score quantiles''); no primary source was located, but the name
+describes the evident idea --- choose the bias thresholds from the empirical quantiles of router
+scores rather than from a running average.}
+
+\section{Sparsity II: sliding windows, sinks, and hashing}
+
+\hist{Local attention} predates the LLM era. \emph{Longformer} (Beltagy, Peters, Cohan,
+arXiv:2004.05150, 10 Apr 2020) combined a \emph{local windowed} attention with a small set of
+\emph{global} tokens whose attention spans the whole document, giving linear scaling.
+
+\mech{A width-$w$ window costs $O(Lw)$ instead of $O(L^2)$; global tokens restore the ability to
+aggregate across the document at $O(L)$ extra. The modern LLM version of this is a \emph{ratio}: the
+chart records MiMo-V2-Flash (Xiaomi, arXiv:2601.02780, 6 Jan 2026; 309B total, 15B active, 27T
+tokens, 32K native context) as interleaving 128-token sliding-window layers with global layers at
+5:1; Amazon Ergo\unver{} at 3:1; Qwen4\unver{} at 3:1 with Qwen's own linear-attention layer.}
+
+\hist{\textbf{Attention sinks}} are the counter-intuitive part. \emph{StreamingLLM} (Xiao, Tian,
+Chen, Han, Lewis; arXiv:2309.17453, 29 Sep 2023) showed that plain window attention fails at
+streaming inference, and that the reason is a small number of initial tokens that absorb large
+attention mass regardless of content. Keeping those few ``sink'' tokens in the cache alongside the
+recent window restores stable perplexity over unbounded streams.
+
+\mech{Two ways to use the discovery: keep the sink tokens in the cache (StreamingLLM), or
+\emph{learn} a dedicated sink parameter per head so the model can dump excess attention mass without
+consuming a real position.  gpt-oss-120b (OpenAI, Aug 2025) is the chart's example of the learned
+variant, paired with a 128-token window\unver{}; MiMo-V2-Flash repeats the pair --- ``39 local, 9
+global layers and learned sinks''. \textbf{Multi-head hashing}\unver{} appears in the chart as a rail
+tag near this cluster; hashing is the alternative to windowing for selecting which past tokens a
+query may see, but the chart gives neither a model nor a citation, and is therefore left unattributed.}
+
+\section{Gating the attention output}
+
+\hist{The idea that attention needs a \emph{gate} on its output is old (LSTM-era gating, Highway
+Networks) but was given a systematic treatment for softmax attention only in 2025.
+\emph{Gated Attention for Large Language Models} (Qiu, Wang, Zheng, Huang et al.,
+arXiv:2505.06708, 10 May 2025) compares 30 gated variants across 15B MoE and 1.7B dense models, and
+reports that a \emph{sigmoid gate applied after scaled dot-product attention} --- elementwise, on the
+head output --- both improves quality and removes attention sinks.}
+
+\mech{The gated block computes $y = \sigma(xW_g) \odot \mathrm{SDPA}(x)$, with the gate depending on
+the input, so the layer can suppress a head's contribution per token and per channel. The paper's
+ablation attributes the gain to two things the gate supplies that softmax alone does not: a
+non-linearity after the value aggregation, and sparsity in the output. ``Attention-sink-free'' is the
+operational consequence: no head needs a permanent dustbin position.}
+
+\lin{This is the fastest-spreading US$\to$China arrow in the chart. Qwen3 (arXiv:2505.09388,
+14 May 2025) is tagged with \textbf{QK-Norm}, which the chart credits to ViT-22B (Dehghani et al.,
+arXiv:2302.05442, 10 Feb 2023) --- normalising queries and keys before the dot product, originally a
+vision-scale stability fix. Kimi K2 goes further and clips query--key logits during training
+(QK-clip inside the MuonClip optimiser) to avoid loss spikes. Instella-MoE\unver{} applies an output
+gate to MLA. Trinity Large Base\unver{} (Jan 2026) is described as using a \emph{sigmoid
+attention-output gate}, i.e.\ the Qiu et al.\ recipe as a headline architectural claim.}
+
+\section{The residual path and the depth budget}
+
+\hist{Residual connections with pre-norm} are inherited from ResNet/Transformer practice and are the
+one part of the block that changed least --- until 2026. \emph{Attention Residuals} (AttnRes; Kimi
+Team, Chen, Zhang, Su et al., arXiv:2603.15031, 16 Mar 2026) observes that standard residuals
+accumulate all layer outputs with \emph{fixed unit weights}, so hidden-state magnitude grows with
+depth and each layer's contribution is progressively diluted.
+
+\mech{AttnRes replaces the fixed accumulation with a softmax attention over the preceding layers'
+outputs, so layer $\ell$ aggregates earlier representations with \emph{learned, input-dependent}
+weights. This is a residual path with a data-dependent mixing coefficient --- a small change in code
+(one extra softmax over depth) with a large change in what depth means: the model can address
+earlier layers directly instead of only through the accumulated sum.}
+
+\lin{Kimi K3 is reported as built on ``Kimi Delta Attention and Attention Residuals, which improve
+information flow across sequence length and model depth''; Inkling 2 Small\unver{} is captioned
+``8 Block AttnRes groups'', a blocked variant; Qwen4\unver{} claims ``4$\times$ gated residuals''.
+The chart's separate ``looped transformers'' rail is the other half of the depth story.}
+
+\hist{\textbf{Looped / recurrent-depth transformers}} go back to the \emph{Universal Transformer}
+(Dehghani, Gouws, Vinyals, Uszkoreit, Kaiser, arXiv:1807.03819, 10 Jul 2018), which applies the same
+layer stack repeatedly with per-position halting. The 2026 revival uses plain looping --- a shared
+block applied $T$ times per token --- to buy effective depth at constant parameter count. The chart's
+instances: Ouro-Thinking 2.6B\unver{} (29 Oct 2025, ``48 shared layers four times by default''),
+Inkling 2 Mini\unver{} (20 Nov 2026, ``middle 12 layers run three times''), and GLM-5.4\unver{}
+(23 Nov 2026, ``repeats 28 layers'', i.e.\ 106 layer passes from 78 written layers). LoopQ
+(arXiv:2605.16343) documents the price of the trick: shared weights make looped models unusually
+sensitive to quantisation because errors compound across loops.
+
+\section{Linear attention and the hybrid ratio}
+
+\hist{\textbf{Mamba-2 / state space duality}} (Dao \& Gu, \emph{Transformers are SSMs},
+arXiv:2405.21060, 31 May 2024) showed that SSMs such as Mamba (Gu \& Dao, arXiv:2312.00752,
+1 Dec 2023) and variants of attention are two views of the same object --- structured semiseparable
+matrices --- and derived algorithms that exploit the duality. That result made ``replace some
+attention layers with a recurrent layer'' a principled choice rather than a gamble.
+
+\mech{A linear-attention or SSM layer keeps a running state of fixed size and updates it per token,
+so cost is $O(L)$ in time and $O(1)$ in cache. The weakness is memory: a fixed-size state cannot
+precisely retrieve a specific earlier token, only a compressed summary. Two fixes compose:
+\emph{gating} (decay the state, allowing fast erasure) and the \emph{delta rule} (write the
+difference between the new value and the current prediction, so updates are targeted corrections).}
+
+\hist{\textbf{Gated DeltaNet}} (Yang, Kautz, Hatamizadeh, arXiv:2412.06464, 9 Dec 2024) makes exactly
+that composition, on top of Mamba2, and states the complementarity in its abstract: ``gating enables
+rapid memory erasure while the delta rule facilitates targeted updates''. \textbf{Kimi Delta
+Attention (KDA)} (Kimi Linear, arXiv:2510.26692, 30 Oct 2025) extends Gated DeltaNet with
+finer-grained gating --- channel-wise rather than head-wise --- and the report claims the first
+hybrid linear-attention architecture to beat full attention under matched comparisons, including RL
+scaling.
+
+\lin{Hybrid ratios are the chart's answer to ``how much linear attention is safe''. Qwen3-Next
+(Sep 2025) is tagged ``36 Gated DeltaNet, 12 gated GQA layers'' --- a 3:1 ratio; Qwen4\unver{}
+``30 DeltaNet, 10 GQA layers'', also 3:1; Kimi K3 ``69 Kimi Delta Attention layers and 24 gated MLA
+layers'', roughly 3:1 again. The convergence on 3:1 across three different labs, with three
+different linear layers, is the clearest quantitative regularity visible in the chart. Olmicro\unver{}
+(AI2, 30 Nov 2026) is captioned as pairing DeltaNet with \emph{gated} GQA, i.e.\ the same hybrid with
+the gate moved onto the global layers.}
+
+\section{The objective: multi-token prediction and its decoding descendants}
+
+\hist{\textbf{Multi-token prediction (MTP)}} (Gloeckle, Youbi Idrissi, Rozière, Lopez-Paz,
+Synnaeve; \emph{Better \& Faster Large Language Models via Multi-token Prediction},
+arXiv:2404.19737, 30 Apr 2024) asks the model to predict the next $n$ tokens with $n$ independent
+output heads on a shared trunk, as an auxiliary training task, and reports higher sample efficiency
+with no training-time overhead.
+
+\mech{The heads force the trunk to plan further ahead: the representation at position $t$ must carry
+information useful for $t+2,\dots,t+n$, not merely $t+1$. Nothing changes at inference if the extra
+heads are discarded. The chart tags MTP three ways, which is the interesting part --- as an
+\emph{objective} (Meta FAIR), as a \emph{component of a Chinese model} (DeepSeek-V3 ``sets a
+multi-token prediction training objective''), and as \emph{reusable draft layers} (Nemotron 3
+Super\unver{} ``shared MTP weights''; MiMo-V2-Flash pretrained on 27T tokens with MTP).}
+
+\hist{\textbf{Speculative decoding}} is the inference-time counterpart, and the chart's 2026 tail is
+dominated by it. The classical scheme drafts autoregressively and verifies in parallel. \emph{DFlash}
+(Chen, Liang, Liu; \emph{Block Diffusion for Flash Speculative Decoding}, arXiv:2602.06036,
+5 Feb 2026) drafts a whole \emph{block} in one pass using a diffusion-style parallel decoder, since
+autoregressive drafting is still sequential and caps the speedup. \emph{DSpark}
+(arXiv:2607.05147, 6 Jul 2026) argues that purely parallel drafters suffer rapid acceptance decay
+from missing inter-token dependence, and proposes \emph{semi-autoregressive} drafting with
+confidence-scheduled verification: propose ranked candidates for several positions in one pass, then
+spend the target model's verification budget where the drafter is confident, using a tree verifier.
+MiMo-V2.6\unver{} adds a five-layer DFlash drafter; Inkling 2 Small\unver{} is captioned as combining
+AttnRes over eight blocks with a DSpark draft.
+
+\section{Input-side modifications}
+
+\hist{\textbf{Latent n-grams}} were proposed in \emph{N-Grammer} (Roy, Anil, Lai, Lee et al.,
+arXiv:2207.06366, 13 Jul 2022) as an augmentation that lets a transformer see n-gram-level units
+without an n-gram lookup table at the output.
+
+\lin{The chart's 2026 revival is Qwen3.8-Flash-Next\unver{} (26 Aug 2026, ``adds n-gram embedding
+tables'') and Qwen4\unver{} (4 Dec 2026, ``20B n-gram PLE''). Since the Qwen family's vocabulary heads
+are large, a dedicated n-gram embedding table is best read as a cheap memorisation channel layered on
+a sparse core, not as a new attention mechanism; the chart gives no figures, so only the claim is
+stated.}
+
+\hist{\textbf{Per-layer token embeddings}} were introduced at scale by Gemma~2, which feeds a
+per-layer embedding of the input token into each block; the chart's Gemma~4 entry (2 Apr 2026) says
+the E2B and E4B variants extend this to every layer, and that the mechanism reaches Qwen4 as a 20B
+``PLE'' budget and Muse Spark Open\unver{} as per-layer embeddings.
+
+\mech{The per-layer embedding gives every block a direct, non-residual route to the current token
+identity, which removes some of the need for the residual stream to carry that information across
+dozens of layers --- a cheap and orthogonal companion to AttnRes.}
+
+\section{The lineage as a graph}
+
+Reading the solid arrows as citations yields three transfer patterns.
+
+\begin{enumerate}
+\item \textbf{China$\to$US, on positional encoding and KV compression.} RoPE (RoFormer, 2021) is
+adopted by LLaMA (2023); MLA (DeepSeek-V2, 2024) is the reference design for every later KV-budget
+scheme, including the gated variants inside US hybrids.
+\item \textbf{US$\to$China, on attention sharing, objectives, and expert specialisation.} GQA
+(Google, 2023) appears immediately as DeepSeek LLM 67B's 64Q/8KV; MTP (Meta FAIR, 2024) is adopted
+by DeepSeek-V3 and later as reusable draft layers; DeepSeekMoE's fine-grained-plus-shared split
+builds on GShard-style top-$K$; OLMoE's 8-of-64 recipe is the open reference point; Gated DeltaNet
+(MIT/NVIDIA, 2024) is the direct ancestor of Qwen3-Next's and Kimi's linear layers.
+\item \textbf{Convergence without citation.} The 2026 cluster --- DSA vs.\ GLM-5's DSA, Kimi K3's
+69 KDA + 24 gated MLA, Qwen4's 30 DeltaNet + 10 GQA, MiMo's 5:1 sliding window, Amazon Ergo's 3:1
+--- are different implementations of one budget arithmetic: \emph{keep a fixed fraction of layers
+global, make the rest local or recurrent, and use the global layers for retrieval}. The chart draws
+these as dotted lines, which is the honest rendering: the designs agree, the citations do not
+always exist.
+\end{enumerate}
+
+{\small
+\begin{longtable}{@{}p{4.3cm}p{2.0cm}p{1.35cm}p{6.2cm}@{}}
+\caption{Term ledger. ``arXiv'' = primary source located and read; ``blog'' = official
+announcement only; \unver{} = chart-only, no primary source found. Dates are first arXiv
+submission where applicable.}
+\label{tab:ledger}\\[2pt]
+\toprule
+Term & Origin & Src & Note \\
+\midrule
+\endfirsthead
+\multicolumn{4}{@{}l}{\small\emph{Table 1, continued}}\\
+\toprule
+Term & Origin & Src & Note \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+
+Transformer & 1706.03762, 2017-06-12 & arXiv & attention only, no recurrence \\
+GPT & 2018-06-11 & blog & decoder-only, 12 layers \\
+Universal Transformer & 1807.03819, 2018-07-10 & arXiv & recurrent depth, per-position halting \\
+RMSNorm & 1910.07467, 2019-10-16 & arXiv & drops mean-centring \\
+MQA & 1911.02150, 2019-11-06 & arXiv & one KV head \\
+SwiGLU & 2002.05202, 2020-02-12 & arXiv & gated FFN \\
+Longformer & 2004.05150, 2020-04-10 & arXiv & local window + global tokens \\
+RoPE / RoFormer & 2104.09864, 2021-04-20 & arXiv & rotation, relative in effect \\
+Primer & 2109.08668, 2021-09-17 & arXiv & depthwise conv on Q/K/V, ReLU$^2$ \\
+N-Grammer & 2207.06366, 2022-07-13 & arXiv & latent n-grams \\
+LLaMA & 2302.13971, 2023-02-27 & arXiv & RoPE + RMSNorm + SwiGLU \\
+ViT-22B (QK-Norm) & 2302.05442, 2023-02-10 & arXiv & QK normalisation at scale \\
+GQA & 2305.13245, 2023-05-22 & arXiv & intermediate KV heads + uptraining \\
+Attention sinks & 2309.17453, 2023-09-29 & arXiv & StreamingLLM \\
+Mamba / Mamba-2 & 2312.00752 / 2405.21060 & arXiv & SSM, state space duality \\
+DeepSeekMoE & 2401.06066, 2024-01-11 & arXiv & fine-grained + shared expert \\
+MTP & 2404.19737, 2024-04-30 & arXiv & $n$ heads on shared trunk \\
+DeepSeek-V2 (MLA) & 2405.04434, 2024-05-07 & arXiv & KV cached as latent vector \\
+Loss-Free Balancing & 2408.15664, 2024-08-28 & arXiv & routing bias, no aux loss \\
+OLMoE & 2409.02060, 2024-09-03 & arXiv & 8 of 64 experts, 1B active \\
+Gated DeltaNet & 2412.06464, 2024-12-09 & arXiv & gate + delta rule on Mamba2 \\
+DeepSeek-V3 & 2412.19437, 2024-12-27 & arXiv & MLA + MoE + MTP, 671B/37B \\
+Qwen3 & 2505.09388, 2025-05-14 & arXiv & QK-Norm, thinking modes \\
+Gated attention & 2505.06708, 2025-05-10 & arXiv & sigmoid output gate, sink-free \\
+Kimi K2 & 2507.20534, 2025-07-28 & arXiv & 1T/32B, MuonClip QK-clip \\
+gpt-oss-120b & 2025-08-05 & blog & learned sinks, 128-token window \\
+Qwen3-Next & 2025-09-11 & blog & 36 GDN + 12 gated GQA \\
+Kimi Linear (KDA) & 2510.26692, 2025-10-30 & arXiv & channel-wise gating \\
+DeepSeek-V3.2 (DSA) & 2512.02556, 2025-12-02 & arXiv & sparse attention, 2k tokens/query \\
+Nemotron 3 (LatentMoE) & 2512.20856, 2025-12-24 & arXiv & MoE hybrid Mamba--Transformer \\
+MiMo-V2-Flash & 2601.02780, 2026-01-06 & arXiv & SWA 5:1, 128-token window \\
+GLM-5 & 2602.15763, 2026-02-17 & arXiv & adopts DSA \\
+DFlash & 2602.06036, 2026-02-05 & arXiv & block-diffusion drafting \\
+Attention Residuals & 2603.15031, 2026-03-16 & arXiv & softmax over depth \\
+Muse Spark & 2606.12429, 2026-05-14 & arXiv & safety report only \\
+DSpark & 2607.05147, 2026-07-06 & arXiv & semi-autoregressive drafting \\
+Kimi K3 & 2607.24653, 2026-07-27 & arXiv & 2.8T/104B, KDA + AttnRes \\
+Trinity Large Base & --- & \unver & sigmoid output gate (chart) \\
+Inkling 2 Small / Mini & --- & \unver & block AttnRes, layer repetition \\
+Marlin Mochi & --- & \unver & router-score quantiles \\
+Quantile balancing & --- & \unver & attributed to J.~Su, Feb 2026 \\
+Olmicro & --- & \unver & DeltaNet + gated GQA \\
+Amazon Ergo & --- & \unver & 1.1T, routing bias, shared expert \\
+Qwen4 / 3.8-Flash-Next & --- & \unver & n-gram PLE, 3:1 hybrid \\
+GLM-5.4 & --- & \unver & middle 28 layers repeated \\
+Multi-head hashing & --- & \unver & rail tag only \\
+\end{longtable}
+}
+
+
+\section{What the chart gets right, and where to be careful}
+
+\paragraph{The right part.} The chart's central claim --- that progress in this period is mostly
+\emph{reuse of one lab's stabilisers by another} --- survives contact with the papers. Three
+examples are documented in both directions: MLA travels from DeepSeek to Kimi and to AMD's model;
+QK-norm travels from a vision model (ViT-22B) into Qwen3 and into Kimi's optimiser as QK-clip; and
+the gated-attention study (May 2025) is visible as a headline feature of a January 2026 model.
+
+\paragraph{The careful part.} Three caveats for anyone citing the chart:
+(i) the 2026 column is measured in months and several labels are chart-only, so treat names like
+quantile balancing, multi-head hashing, and Marlin Mochi as leads to check, not facts;
+(ii) date-on-arrow is adoption, not invention --- RoPE is 2021 but its U.S.\ adoption is 2023,
+and the gap is the actual news;
+(iii) the arrows encode citation, not influence, so a dotted line between two models that share a
+design is a hypothesis about a design space, and the resemblance can be convergent.
+
+\paragraph{The underlying pattern.} Read end to end, the chart is a record of an
+architectural consensus forming around four budgets that every lab now tunes the same way: a
+\emph{KV budget} (share heads, then compress them, then sparsify queries), a \emph{depth budget}
+(loop layers, then attend over depth), a \emph{locality budget} (windows, sinks, hybrids at
+roughly 3:1), and a \emph{capacity budget} (fine-grained experts, shared experts, latent experts,
+bias-based balancing). The 2026 models differ in implementation and agree in arithmetic, which is
+why the right-hand column of the chart looks, at a glance, like one design drawn five times.
+
+\begin{thebibliography}{99}\small
+
+\bibitem{transformer} A.~Vaswani, N.~Shazeer, N.~Parmar, J.~Uszkoreit, L.~Jones, A.~Gomez,
+{\L}.~Kaiser, I.~Polosukhin. Attention Is All You Need. arXiv:1706.03762, 2017.
+\bibitem{ut} M.~Dehghani, S.~Gouws, O.~Vinyals, J.~Uszkoreit, {\L}.~Kaiser. Universal Transformers.
+arXiv:1807.03819, 2018.
+\bibitem{rmsnorm} B.~Zhang, R.~Sennrich. Root Mean Square Layer Normalization. arXiv:1910.07467, 2019.
+\bibitem{mqa} N.~Shazeer. Fast Transformer Decoding: One Write-Head is All You Need.
+arXiv:1911.02150, 2019.
+\bibitem{swiglu} N.~Shazeer. GLU Variants Improve Transformer. arXiv:2002.05202, 2020.
+\bibitem{longformer} I.~Beltagy, M.~E.~Peters, A.~Cohan. Longformer: The Long-Document Transformer.
+arXiv:2004.05150, 2020.
+\bibitem{roformer} J.~Su, Y.~Lu, S.~Pan, A.~Murtadha, B.~Wen, Y.~Liu. RoFormer: Enhanced Transformer
+with Rotary Position Embedding. arXiv:2104.09864, 2021.
+\bibitem{primer} D.~R.~So, W.~Ma\'nke, H.~Liu, Z.~Dai, N.~Shazeer, Q.~Le. Primer: Searching for
+Efficient Transformers for Language Modeling. arXiv:2109.08668, 2021.
+\bibitem{ngrammer} A.~Roy, R.~Anil, G.~Lai, B.~Lee, J.~Zhao, S.~Zhang, S.~Wang, Y.~Wu. N-Grammer:
+Augmenting Transformers with latent n-grams. arXiv:2207.06366, 2022.
+\bibitem{vit22b} M.~Dehghani, J.~Djolonga, B.~Mustafa, et al. Scaling Vision Transformers to 22
+Billion Parameters. arXiv:2302.05442, 2023.
+\bibitem{llama} H.~Touvron, T.~Lavril, G.~Izacard, X.~Martinet, et al. LLaMA: Open and Efficient
+Foundation Language Models. arXiv:2302.13971, 2023.
+\bibitem{gqa} J.~Ainslie, J.~Lee-Thorp, M.~de Jong, Y.~Zemlyanskiy, F.~Lebr\'on, S.~Sanghai. GQA:
+Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints. arXiv:2305.13245,
+2023.
+\bibitem{sinks} G.~Xiao, Y.~Tian, B.~Chen, S.~Han, M.~Lewis. Efficient Streaming Language Models with
+Attention Sinks. arXiv:2309.17453, 2023.
+\bibitem{mamba} A.~Gu, T.~Dao. Mamba: Linear-Time Sequence Modeling with Selective State Spaces.
+arXiv:2312.00752, 2023.
+\bibitem{dsmoe} D.~Dai, C.~Deng, C.~Zhao, R.~X.~Xu, et al. DeepSeekMoE: Towards Ultimate Expert
+Specialization in Mixture-of-Experts Language Models. arXiv:2401.06066, 2024.
+\bibitem{mtp} F.~Gloeckle, B.~Youbi Idrissi, B.~Rozi\`ere, D.~Lopez-Paz, G.~Synnaeve. Better \&
+Faster Large Language Models via Multi-token Prediction. arXiv:2404.19737, 2024.
+\bibitem{dsv2} DeepSeek-AI. DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts
+Language Model. arXiv:2405.04434, 2024.
+\bibitem{ssd} T.~Dao, A.~Gu. Transformers are SSMs: Generalized Models and Efficient Algorithms
+Through Structured State Space Duality. arXiv:2405.21060, 2024.
+\bibitem{lossfree} L.~Wang, H.~Gao, C.~Zhao, X.~Sun, D.~Dai. Auxiliary-Loss-Free Load Balancing
+Strategy for Mixture-of-Experts. arXiv:2408.15664, 2024.
+\bibitem{olmoe} N.~Muennighoff, L.~Soldaini, D.~Groeneveld, K.~Lo, et al. OLMoE: Open Mixture-of-
+Experts Language Models. arXiv:2409.02060, 2024.
+\bibitem{gdn} S.~Yang, J.~Kautz, A.~Hatamizadeh. Gated Delta Networks: Improving Mamba2 with Delta
+Rule. arXiv:2412.06464, 2024.
+\bibitem{dsv3} DeepSeek-AI. DeepSeek-V3 Technical Report. arXiv:2412.19437, 2024.
+\bibitem{qwen3} A.~Yang, A.~Li, B.~Yang, B.~Zhang, et al. Qwen3 Technical Report. arXiv:2505.09388,
+2025.
+\bibitem{gatedattn} Z.~Qiu, Z.~Wang, B.~Zheng, Z.~Huang, et al. Gated Attention for Large Language
+Models: Non-linearity, Sparsity, and Attention-Sink-Free. arXiv:2505.06708, 2025.
+\bibitem{kimik2} Kimi Team. Kimi K2: Open Agentic Intelligence. arXiv:2507.20534, 2025.
+\bibitem{kimilinear} Kimi Team. Kimi Linear: An Expressive, Efficient Attention Architecture.
+arXiv:2510.26692, 2025.
+\bibitem{dsv32} DeepSeek-AI. DeepSeek-V3.2: Pushing the Frontier of Open Large Language Models.
+arXiv:2512.02556, 2025.
+\bibitem{nemotron3} NVIDIA. NVIDIA Nemotron 3: Efficient and Open Intelligence. arXiv:2512.20856,
+2025.
+\bibitem{mimo} Xiaomi LLM-Core Team. MiMo-V2-Flash Technical Report. arXiv:2601.02780, 2026.
+\bibitem{dflash} J.~Chen, Y.~Liang, Z.~Liu. DFlash: Block Diffusion for Flash Speculative Decoding.
+arXiv:2602.06036, 2026.
+\bibitem{glm5} GLM-5-Team. GLM-5: from Vibe Coding to Agentic Engineering. arXiv:2602.15763, 2026.
+\bibitem{attnres} Kimi Team (G.~Chen, Y.~Zhang, J.~Su, et al.). Attention Residuals.
+arXiv:2603.15031, 2026.
+\bibitem{musepark} C.~Menghini, P.~Ney, H.~Kwisaba, et al. Muse Spark Safety \& Preparedness Report.
+arXiv:2606.12429, 2026.
+\bibitem{dspark} X.~Cheng, X.~Yu, C.~Shao, J.~Li, et al. DSpark: Confidence-Scheduled Speculative
+Decoding with Semi-Autoregressive Generation. arXiv:2607.05147, 2026.
+\bibitem{kimik3} Kimi Team. Kimi K3: Open Frontier Intelligence. arXiv:2607.24653, 2026.
+\bibitem{loopq} R.~Fang, H.-W.~Chen, C.-M.~Cheng, M.-S.~Chen. LoopQ: Quantization for Looped Language
+Models. arXiv:2605.16343, 2026.
+\bibitem{chart} S.~Raschka. How US and Chinese LLMs Build on Each Other. Ahead of AI,
+magazine.sebastianraschka.com, 12 December 2026. Figure: ``How LLMs build on each other'',
+llm-gallery.com.
+
+\end{thebibliography}
+
+\end{document}

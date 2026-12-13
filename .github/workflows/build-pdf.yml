@@ -1,0 +1,34 @@
+name: build-pdf
+
+on:
+  push:
+    branches: [main, master]
+    paths: ["paper/**", "Makefile", ".github/workflows/build-pdf.yml"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build English edition (pdflatex)
+        uses: xu-cheng/latex-action@v3
+        with:
+          root_file: llm-architecture-lexicon.en.tex
+          working_directory: paper
+
+      - name: Build Chinese edition (xelatex + ctex)
+        uses: xu-cheng/latex-action@v3
+        with:
+          root_file: llm-architecture-lexicon.zh.tex
+          working_directory: paper
+          latexmk_use_xelatex: true
+
+      - name: Upload PDFs
+        uses: actions/upload-artifact@v4
+        with:
+          name: llm-architecture-lexicon-pdfs
+          path: paper/*.pdf
+          if-no-files-found: error

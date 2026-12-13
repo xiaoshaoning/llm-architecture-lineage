@@ -1,0 +1,498 @@
+\documentclass[UTF8,11pt,a4paper]{ctexart}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{amsmath,amssymb}
+\hypersetup{colorlinks=true,urlcolor=blue!55!black,linkcolor=black,citecolor=blue!40!black}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\setlist{nosep,leftmargin=1.6em}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{2em}
+\setlength{\emergencystretch}{2.5em}
+\newcommand{\hist}[1]{\par\noindent\textbf{源流。} #1\par}
+\newcommand{\mech}[1]{\par\noindent\textbf{机制。} #1\par}
+\newcommand{\lin}[1]{\par\noindent\textbf{谱系位置。} #1\par}
+\newcommand{\unver}{\textsuperscript{\dag}}
+\captionsetup{font=small}
+
+\title{\bfseries 现代大语言模型架构术语考\\[0.3em]
+\large 《How LLMs Build on Each Other》所载组件之源流与机制}
+\author{据源图与一手文献编纂}
+\date{2026 年 12 月}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Sebastian Raschka 的时间线图《How LLMs build on each other》将九年间的架构研究浓缩于一幅图：
+约 45 项模型发布与 35 项具名机制，以箭头相系。实线箭头表示有文献依据的引用，或技术报告中明确
+声明的复用；虚线则表示共享同一设计而未能建立直接关联。本文以图中术语为纲，逐条考订其思想来源
+（论文、日期、作者）、机制的具体计算内容，以及该图所主张的其在美中两国实验室之间的流转路径。
+凡可在一手文献（arXiv）中查得出处者，均逐条核校；仅能溯及模型卡、技术博客或图本身的条目，
+一律标记为 \unver{}，且仅依图所述陈述，不作推衍。据此可得两点结构性结论：其一，图中几乎每一组件
+均为"事后稳定器"，即为修补上一轮规模扩张所引入的不稳定性而增设；其二，影响确呈双向流动，
+旋转位置编码、隐空间注意力与稀疏注意力自中国流向美国，分组查询注意力、多 token 预测、
+专家特化与门控线性注意力则由美国流向中国。
+\end{abstract}
+
+\section{范围、文献来源与阅读原则}
+
+\subsection{源图}
+
+该图（图~\ref{fig:chart}，取自原文所载图片）分设三栏。中栏为一条自 2017 年至 2026 年的时间轴，
+每一条目由日期、模型名称及一句技术论断构成。左栏列举"美国机构"，并附架构缩略图示；右栏列举
+"中国机构"。中缝所设灰色导轨承载的是"思想"而非模型（Transformer、GQA、MTP、Mamba-2 等），
+其侧红色小标签（RoPE、MLA、专家路由偏置、门控 delta 规则等）指明某一箭头所搬运的机制。
+图例对语义的界定颇为明确：\emph{实线箭头}表示有文献记录的引用，或技术报告中明确声明的复用；
+\emph{虚线}表示两个模型共享同一设计，而无法建立直接关联。
+
+这一区分对以图证史尤为重要：实线为证据，虚线为推断。本文全篇严格区分二者，并对未能溯及一手
+文献的每一标签标记 \unver{}。
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{figures/raschka-llm-lineage-chart-2026.png}
+\caption{源图。时间轴为 2017--2026 年；左栏美国机构，右栏中国机构，中栏为机制。实线箭头表示有
+文献记录的引用，虚线表示共享同一设计而无已知引用。为本文评述之目的自原文转载。}
+\label{fig:chart}
+\end{figure}
+
+\subsection{方法与限度}
+
+针对图中给出的每一标题，本文均在 arXiv 上检索，并记录摘要、首次提交日期与作者列表。在可核校的
+案例中，图中日期与 arXiv 首次提交日期相差不过数日（如 DFlash 2026-02-05、Attention Residuals
+2026-03-16、Kimi K3 2026-07-27、DSpark 2026-07-06），此一事实本身即可说明该图系依论文绘制，
+而非凭记忆拼合。若某一机制另有更早的前史，图中日期当理解为\emph{采纳}之日而非发明之日；
+凡本文所知更早之发明，一并注明。
+
+图中最为密集的一段——约当 2025 年 11 月至 2026 年 12 月——亦为学术上最未沉淀的一段。
+本文仅陈述论文所述，不作性能外推。文末表~\ref{tab:ledger} 为术语台账，列明图中每一标签及其
+出处状态。
+
+\section{基线模块}
+
+\hist{Transformer}由 Vaswani 等人于《Attention Is All You Need》（arXiv:1706.03762，2017 年
+6 月 12 日）提出，其定位为"仅依赖注意力机制、完全舍弃循环与卷积"的序列转换架构；该模型在
+WMT\,2014 英德任务上取得 28.4 BLEU，训练耗时远少于当时以循环网络为基础的基线。GPT（图中记为
+2018 年 6 月 11 日）仅保留解码器一侧：一具 12 层、仅解码器、以预测下一 token 为目标的堆叠，
+亦即图中几乎所有模型至今仍然沿用的形态。
+
+\mech{预归一化解码器模块}——图中灰色导轨所追踪者——由下式复合而成：
+\[
+x \leftarrow x + \mathrm{Attn}(\mathrm{Norm}(x)), \qquad
+x \leftarrow x + \mathrm{FFN}(\mathrm{Norm}(x)),
+\]
+其中 $\mathrm{Attn}$ 内含因果掩码，位置信息或为可学习参数，或由旋转生成，末端接词表输出头。
+图中后续各机制所改者，恰为上述五部件之一：位置编码、注意力图、注意力输出、前馈块、残差通路，
+或训练目标。依此分解组织全文，即为将该图读作设计空间而非清单之要义。
+
+\section{位置编码：自可学习位置表至旋转变换}
+
+\hist{旋转位置编码}（rotary position embedding，RoPE）由苏剑林、Yu Lu、Shengfeng Pan、Ahmed
+Murtadha、Bo Wen、Yunfeng Liu 于《RoFormer》（arXiv:2104.09864，2021 年 4 月 20 日）提出。
+该文综述了当时通行的数种做法——可学习绝对位置表、正弦编码、相对偏置——转而提出以\emph{旋转矩阵}
+编码绝对位置，使查询与键的内积显式依赖于二者之\emph{相对}偏移。"形式绝对、效果相对"这一性质，
+正是其取代可学习位置表之缘由。
+
+\mech{设注意力头维度为 $d$，RoPE 将特征划为 $d/2$ 对，并将第 $i$ 对按角度
+$\theta_i = \text{base}^{-2i/d}$ 乘以 token 位置 $m$ 施以旋转。于是注意力所见者
+$q_m^{\top}k_n = f(m-n)$，仅为偏移之函数。嵌入向量不加任何成分，故每一对元素仅需两次乘法与
+一次加法，可以直接融合进 kernel；长上下文扩展遂化为缩放 $\theta_i$ 之问题——此即 RoPE 使
+上下文长度成为工程可调参数、而非重训问题之原因。}
+
+\lin{RoPE 经 LLaMA（arXiv:2302.13971，2023 年 2 月 27 日）进入美国一侧，而 LLaMA 的模块为
+RoPE + RMSNorm + SwiGLU——三个来源互异的组件被整合为一份广为复制的配方。图中将此前标为
+第一支"中国→美国"箭头。至 2026 年，例外已属少数：图中指出，唯一不采用 RoPE 的知名
+基于 Transformer 的大模型为 Inkling 2 Small\unver{}，其改用可学习相对位置偏置；
+Muse Spark Open\unver{} 则将 RoPE 限于局部层。此一普遍模式——短上下文用全局 RoPE、
+长上下文用局部或插值 RoPE——与 MiMo-V2-Flash 以滑动窗口实现者，实为同一思路（见第六节）。}
+
+与 RoPE 同时流转的两个归一化选择，因图中分别标注，值得单独说明。
+\textbf{RMSNorm}（Zhang \& Sennrich，arXiv:1910.07467，2019 年 10 月 16 日）以"重中心化不变性
+可以舍弃"为据，去除 LayerNorm 的减均值步骤，仅保留一次均方根缩放。
+\textbf{SwiGLU}（Shazeer，《GLU Variants Improve Transformer》，arXiv:2002.05202，2020 年
+2 月 12 日）将前馈层的单一投影替换为门控乘积 $\mathrm{Swish}(xW_1)\odot(xW_2)$。
+二者与 RoPE 一并被 LLaMA 采纳，迄今已近乎通用。
+
+\section{注意力拓扑：键值状态的共享}
+
+\hist{多头注意力}（multi-head attention，MHA）为每一查询头配置一份键与值。\textbf{多查询注意力}
+（multi-query attention，MQA；Shazeer，《Fast Transformer Decoding: One Write-Head is All You
+Need》，arXiv:1911.02150，2019 年 11 月 6 日）令所有查询头共享\emph{单一}键值头，其削减者为
+增量解码阶段反复加载键值张量所生的内存带宽开销——动机在于带宽，而非浮点运算量。
+\textbf{分组查询注意力}（grouped-query attention，GQA；Ainslie、Lee-Thorp、de Jong、
+Zemlyanskiy、Lebrón、Sanghai，arXiv:2305.13245，2023 年 5 月 22 日）取其中道：键值头数多于一个
+而少于查询头数，并给出\emph{升训}（uptraining）配方，以约 5\% 的原始预训练算力将既有 MHA
+检查点转换而来。
+
+\mech{真正起决定作用者为比值 $n_q/n_{kv}$。当 $n_{kv}=n_q$ 时并无节省可言；当 $n_{kv}=1$ 时键值
+缓存最小而质量下降；GQA 之所主张，即是以甚小之质量代价换取大部分缓存压缩。图中 DeepSeek LLM
+67B 条目已将比值明确标注——64 个查询头、8 个键值头——一行即足概括其机制。}
+
+\hist{多头隐空间注意力}（multi-head latent attention，MLA）系 DeepSeek 另辟之途，即不予共享头，
+转而压缩键值内容。其见于《DeepSeek-V2》（arXiv:2405.04434，2024 年 5 月 7 日；总参数 236B、
+激活 21B、上下文 128K），该文摘要径直申明其设计目标："MLA 通过将键值缓存显著压缩为隐向量，
+保证了推理的高效性"。
+
+\mech{MLA 不减键值头之\emph{数量}，而压缩其\emph{内容}：将键值压入低维隐向量以为缓存，推理时
+再逐头上投影重构键与值。于是缓存规模依隐维度而非
+$2 \times n_{kv} \times d_{\text{head}} \times L$ 增长；重构为线性运算，故解码 kernel 仍为带宽
+所限，惟所搬运之字节大幅减少。其代价在于每步多一次投影，且缓存不再可直接解读为键与值。}
+
+\lin{MLA 为图中复用最广的中国设计：其作为导轨标签输入 DeepSeek-V3（并承继 DeepSeekMoE 与
+无辅助损失负载均衡，arXiv:2412.19437，2024 年 12 月 27 日；总参数 671B、激活 37B），继而
+Kimi K2（arXiv:2507.20534，2025 年 7 月 28 日；总参数 1T、激活 32B、15.5T tokens，
+MuonClip 优化器含 QK-clip），继而 Instella-MoE\unver{}——其后者的改动在于为 MLA 通路增设输出门。
+图于此处将两条家族标为合流：GQA 与 MLA 同在以压缩键值成本，而混合模型（第九节）最终兼用二者——
+全局层用门控 GQA，局部层用线性注意力。}
+
+\textbf{DeepSeek 稀疏注意力}（DeepSeek sparse attention，DSA；DeepSeek-V3.2，
+arXiv:2512.02556，2025 年 12 月 2 日）为同一预算之第三代：既非减少头数，亦非缩小缓存，而是使
+长上下文下每一查询仅对更少 token 打分，该报告声称长上下文质量得以保持。图中标注 DeepSeek-V3.2
+为"每次查询至多 2,048 个 token"，并绘出 GLM-5（arXiv:2602.15763，2026 年 2 月 17 日）为自身
+长上下文预算采纳 DSA——此系一家中国机构引用另一家注意力预算算子之罕见案例。
+
+\section{稀疏性之一：混合专家与路由问题}
+
+\hist{稀疏混合专家}（mixture of experts，MoE）将每一 token 路由至 $N$ 个专家中的 $K$ 个。
+\textbf{DeepSeekMoE}（Dai 等，arXiv:2401.06066，2024 年 1 月 11 日）指出，传统 top-$K$ 路由
+（GShard 式）难以促成专家特化，并提出两项修正：其一是\emph{细粒度专家切分}，即切为 $mN$ 个专家
+而激活其中 $mK$ 个；其二是设一\emph{共享专家}，恒处于激活状态以吸收通用知识，使路由专家得以
+专注于特化。
+
+\mech{每 token 的算力保持不变（以 $mK$ 个小专家取代 $K$ 个大专家），所变者在于粒度。更细的专家
+为路由提供更细的组合选择，故在不增加每 token 浮点运算的前提下改善知识分区；共享专家则免除了
+"每一路由专家均须兼顾通用语言"之负担。\textbf{OLMoE}（Muennighoff 等，arXiv:2409.02060，
+2024 年 9 月 3 日）系图中引用之完全开源实例：总参数 7B、激活 1B、5T tokens，于 64 个专家中
+每 token 路由 8 个——即图中所注"8 of 64"——并附有路由高度特化之分析。}
+
+\hist{负载均衡}系随之而来的失效模式：路由若塌缩于少数专家，则容量虚耗、等效模型缩小。经典做法为
+增设辅助损失以惩罚失衡，其代价是注入与语言建模目标相冲突的梯度。\textbf{无辅助损失负载均衡}
+（Loss-Free Balancing；Wang、Gao、Zhao、Sun，arXiv:2408.15664，2024 年 8 月 28 日）改于 top-$K$
+决策\emph{之前}为路由分数施加逐专家\emph{偏置}，并依观测负载以简则更新——均衡遂由路由 argmax
+强制实现，而不假手梯度。图中将"专家路由偏置"标注为由 DeepSeek-V3 外传至
+Nemotron 3 Super\unver{} 与 Amazon Ergo\unver{}，此与该文"可直接替换辅助损失"之定位相符。
+
+\lin{2026 年尾部另有两项改进。\textbf{LatentMoE}（随《NVIDIA Nemotron 3》引入，
+arXiv:2512.20856，2025 年 12 月 24 日，用于 Super 与 Ultra 两型）将专家计算\emph{与}通信一并移至
+更低维之隐空间；Nemotron~3 家族本身即为 Mamba--Transformer 混合之 MoE，上下文可达 1M，并含 MTP
+层。Kimi K3（arXiv:2607.24653，2026 年 7 月 27 日；总参数 2.8T、激活 104B、上下文 1M）报告
+"Stable LatentMoE，每 token 有效激活 896 个路由专家中的 16 个"。
+\textbf{分位数均衡}（quantile balancing）\unver{}于图中归于苏剑林（2026 年 2 月 22 日）与
+Marlin Mochi\unver{}（2026 年 11 月 17 日，"以路由分数分位数平衡专家负载"）；今未查得一手文献，
+然其名已明示其旨：以路由分数之经验分位数、而非滑动平均，确定偏置阈值。}
+
+\section{稀疏性之二：滑动窗口、注意力汇与哈希}
+
+\hist{局部注意力}早于大模型时代。《Longformer》（Beltagy、Peters、Cohan，arXiv:2004.05150，
+2020 年 4 月 10 日）以\emph{局部窗口}注意力结合少数跨越全文的\emph{全局} token，取得线性伸缩性。
+
+\mech{宽度为 $w$ 的窗口其代价为 $O(Lw)$，而非 $O(L^2)$；全局 token 以 $O(L)$ 之附加代价恢复
+跨文档聚合能力。该做法在现代大模型中的形态乃是一个\emph{比例}：图中记录 MiMo-V2-Flash（小米，
+arXiv:2601.02780，2026 年 1 月 6 日；总参数 309B、激活 15B、27T tokens、原生上下文 32K）以 5:1
+之比例交织 128-token 滑动窗口层与全局层；Amazon Ergo\unver{} 为 3:1；Qwen4\unver{} 亦为 3:1，
+并配以 Qwen 自有之线性注意力层。}
+
+\hist{\textbf{注意力汇}（attention sinks）为其尤为反直觉的一面。《StreamingLLM》（Xiao、Tian、
+Chen、Han、Lewis，arXiv:2309.17453，2023 年 9 月 29 日）表明，朴素窗口注意力于流式推理之下必将
+失效，其原因在于少数初始 token 不问内容而恒吸收大量注意力质量；若将这几枚"汇"token 与最近窗口
+一并保留于缓存，即在无界之流上恢复稳定的困惑度。}
+
+\mech{利用此一发现有两种途径：或保留汇 token 于缓存之中（StreamingLLM），或为每一头\emph{学习}
+一个专用汇参数，使模型得以倾泻多余注意力质量，而不占用真实位置。gpt-oss-120b（OpenAI，
+2025 年 8 月）为图中"学习汇"之示例，并与 128-token 窗口相配\unver{}；MiMo-V2-Flash 重演此一
+组合——"39 个局部层、9 个全局层，加学习汇"。\textbf{多头哈希}（multi-head hashing）\unver{}
+于图中作为导轨标签出现于该组附近；哈希系窗口之外另一种"决定查询可见历史 token"之思路，
+然图中既未给出模型，亦未给出引用，故本文不为之归因。}
+
+\section{注意力输出的门控}
+
+\hist{"注意力输出需要门控"之想法由来已久（LSTM 时代之门控、Highway 网络），然专就 softmax
+注意力作系统研究者，迟至 2025 年方见。《Gated Attention for Large Language Models》（Qiu、Wang、
+Zheng、Huang 等，arXiv:2505.06708，2025 年 5 月 10 日）于 15B 之 MoE 与 1.7B 之稠密模型上比较
+30 种门控变体，报告称：于缩放点积注意力\emph{之后}施加 sigmoid 门（逐元素，作用于各头输出），
+既可提升质量，又可消解注意力汇。
+
+\mech{门控模块所计算者为 $y = \sigma(xW_g) \odot \mathrm{SDPA}(x)$，其门依输入而定，故该层得按
+token、按通道抑制某一头之贡献。该文之消融将收益归于 softmax 本身所不能提供之二事：一为值聚合
+之后的非线性，一为输出之上的稀疏性。"无注意力汇"乃其操作性后果：不再有任何头需要一处永久的
+注意力倾泻位置。}
+
+\lin{此系图中扩散最迅速的一支"美国→中国"箭头。Qwen3（arXiv:2505.09388，2025 年 5 月 14 日）
+标注为 \textbf{QK-Norm}，图中归其源于 ViT-22B（Dehghani 等，arXiv:2302.05442，2023 年 2 月
+10 日）——即于点积之前归一化查询与键，原为视觉尺度训练之稳定性修复。Kimi K2 更进一层，于训练中
+裁剪查询-键 logits（MuonClip 优化器内之 QK-clip），以避损失尖峰。Instella-MoE\unver{} 为 MLA
+施加输出门。Trinity Large Base\unver{}（2026 年 1 月）被描述为采用\emph{sigmoid 注意力输出门}，
+即径以 Qiu 等人之配方为其标志性架构主张。}
+
+\section{残差通路与深度预算}
+
+\hist{预归一化残差连接}承自 ResNet 与 Transformer 之实践，为模块中变动最小之一处——直至 2026 年
+方有改作。《Attention Residuals》（AttnRes；Kimi 团队，Chen、Zhang、Su 等，arXiv:2603.15031，
+2026 年 3 月 16 日）指出：标准残差以\emph{固定单位权重}累加各层输出，致使隐状态幅度随深度增长，
+而各层贡献被逐渐稀释。
+
+\mech{AttnRes 以对前序各层输出的 softmax 注意力取代固定累加，于是第 $\ell$ 层得以\emph{可学习、
+依输入而定}的权重聚合更早之表示。此乃一条带数据相关混合系数的残差通路——于实现上仅增一次跨深度
+softmax，于含义上则改变深度之所指：模型可以径直寻址更早之层，而不必仅经由累积和。}
+
+\lin{Kimi K3 报告称其建于"Kimi Delta Attention 与 Attention Residuals 之上，二者分别改善跨序列
+长度与跨模型深度之信息流动"；Inkling 2 Small\unver{} 注为"8 个分块 AttnRes 组"，即其分块版本；
+Qwen4\unver{} 宣称"4$\times$ 门控残差"。图中另一条"循环 Transformer"导轨，则为深度叙事之另一半。}
+
+\hist{\textbf{循环／重复深度 Transformer}}可溯至《Universal Transformer》（Dehghani、Gouws、
+Vinyals、Uszkoreit、Kaiser，arXiv:1807.03819，2018 年 7 月 10 日），其以逐位置停机之方式反复
+施加同一层堆叠。2026 年之复兴所用者为朴素循环，即以共享块对每一 token 施加 $T$ 次，以常数参数
+换取有效深度。图中之实例：Ouro-Thinking 2.6B\unver{}（2025 年 10 月 29 日，"默认 48 个共享层
+运行四遍"）、Inkling 2 Mini\unver{}（2026 年 11 月 20 日，"中间 12 层运行三遍"）、
+GLM-5.4\unver{}（2026 年 11 月 23 日，"重复 28 层"，即由 78 个书写层得 106 次层传递）。
+LoopQ（arXiv:2605.16343）所记为该法之代价：共享权重使循环模型对量化尤为敏感，盖误差将跨循环累积。}
+
+\section{线性注意力与混合比例}
+
+\hist{\textbf{Mamba-2／状态空间对偶}}（Dao \& Gu，《Transformers are SSMs》，arXiv:2405.21060，
+2024 年 5 月 31 日）表明，SSM（如 Mamba，Gu \& Dao，arXiv:2312.00752，2023 年 12 月 1 日）与
+若干注意力变体乃同一对象——结构化半可分矩阵——之两种观法，并给出利用该对偶之算法。经此结果，
+"以循环层替换部分注意力层"遂由冒险之举转为有据可依之取舍。
+
+\mech{线性注意力或 SSM 层维护一固定规模的运行状态，并随 token 更新，故时间代价 $O(L)$、缓存
+$O(1)$。其弱点在于记忆：固定规模的状态无法精确取出某一具体历史 token，只能给出压缩之摘要。
+两种修正可相叠加：一为\emph{门控}，即衰减状态，容许快速擦除；二为 \emph{delta 规则}，即写入新值
+与当前预测之差，使更新成为有针对性的修正。}
+
+\hist{\textbf{Gated DeltaNet}}（Yang、Kautz、Hatamizadeh，arXiv:2412.06464，2024 年 12 月 9 日）
+正是于 Mamba2 之上作此叠加，并于摘要中申明其互补性："门控使记忆得以快速擦除，delta 规则促成
+有针对性的更新"。\textbf{Kimi Delta Attention}（KDA；《Kimi Linear》，arXiv:2510.26692，
+2025 年 10 月 30 日）将 Gated DeltaNet 之门控做得更细——按通道而非按头——并声称其为首个在同等
+比较（含 RL 扩展）之下胜过全注意力的混合线性注意力架构。
+
+\lin{混合比例乃图中对"线性注意力可占几何"之回答。Qwen3-Next（2025 年 9 月）注为"36 个 Gated
+DeltaNet、12 个门控 GQA 层"，即 3:1；Qwen4\unver{} 为"30 个 DeltaNet、10 个 GQA 层"，亦为 3:1；
+Kimi K3 为"69 个 Kimi Delta Attention 层、24 个门控 MLA 层"，仍约 3:1。三家机构、三种互异之线性
+层，而收敛于同一 3:1 比例，此为图中可见之最清晰定量规律。Olmicro\unver{}（AI2，2026 年 11 月
+30 日）注为以 DeltaNet 与\emph{门控} GQA 相配，亦即同一混合，惟将门移至全局层。}
+
+\section{目标函数：多 token 预测及其解码后继}
+
+\hist{\textbf{多 token 预测}（multi-token prediction，MTP；Gloeckle、Youbi Idrissi、Rozière、
+Lopez-Paz、Synnaeve，《Better \& Faster Large Language Models via Multi-token Prediction》,
+arXiv:2404.19737，2024 年 4 月 30 日）于共享主干之上设 $n$ 个独立输出头，以预测此后 $n$ 个 token，
+作为辅助训练任务，报告更高的样本效率，且训练耗时无额外增加。}
+
+\mech{额外的头迫使主干向前规划：位置 $t$ 之表示须承载对 $t+2,\dots,t+n$ 有用之信息，而非仅对
+$t+1$ 有用。推理阶段若舍弃冗余之头，模型结构不受影响。图中为 MTP 标注三种角色，此处尤可注意：
+其一为\emph{训练目标}（Meta FAIR），其二为\emph{中国模型之组件}（DeepSeek-V3"设定多 token 预测
+训练目标"），其三为\emph{可复用草稿层}（Nemotron 3 Super\unver{}"共享 MTP 权重"；
+MiMo-V2-Flash 以 MTP 预训练 27T tokens）。}
+
+\hist{\textbf{投机解码}为其推理阶段之对应物，图中 2026 年尾部几为其所占据。经典方案以自回归方式
+起草、并行验证。《DFlash》（Chen、Liang、Liu，《Block Diffusion for Flash Speculative Decoding》,
+arXiv:2602.06036，2026 年 2 月 5 日）借扩散式并行解码器一次起草整\emph{块}，盖自回归起草仍属
+串行，限制加速之上限。《DSpark》（arXiv:2607.05147，2026 年 7 月 6 日）主张纯并行草稿器因缺乏
+token 间依赖而接受率衰减甚速，遂提出\emph{半自回归}起草，并辅以置信度调度之验证：一次前向为若干
+位置提出排序候选，再以树式验证器将目标模型之验证预算用诸草稿器富有信心之处。MiMo-V2.6\unver{}
+增设 5 层 DFlash 草稿器；Inkling 2 Small\unver{} 注为将 8 个分块之 AttnRes 与 DSpark 草稿相结合。}
+
+\section{输入侧改造}
+
+\hist{\textbf{隐空间 n-gram}}由《N-Grammer》（Roy、Anil、Lai、Lee 等，arXiv:2207.06366，
+2022 年 7 月 13 日）提出，作为一种增强手段，使 Transformer 得以处理 n-gram 级单元，而不必于输出端
+增设 n-gram 查表。
+
+\lin{图中 2026 年之复兴为 Qwen3.8-Flash-Next\unver{}（2026 年 8 月 26 日，"增设 n-gram 嵌入表"）
+与 Qwen4\unver{}（2026 年 12 月 4 日，"20B n-gram PLE"）。鉴于 Qwen 家族词表输出头本已甚大，
+专用 n-gram 嵌入表宜理解为叠加于稀疏主干之上的廉价记忆通道，而非新的注意力机制；图未提供数据，
+故本文仅陈述其主张。}
+
+\hist{\textbf{逐层 token 嵌入}}由 Gemma~2 大规模引入，即将输入 token 的逐层嵌入送入每一个块；
+图中 Gemma~4 条目（2026 年 4 月 2 日）称 E2B 与 E4B 变体将此法扩展至每一层，且该机制以 20B
+"PLE"预算之形式进入 Qwen4，以逐层嵌入之形式进入 Muse Spark Open\unver{}。
+
+\mech{逐层嵌入为每一个块提供一条直达当前 token 身份的、非残差的通路，从而减轻残差流须跨数十层
+携带该信息之负担——此乃 AttnRes 之廉价且正交的辅翼。}
+
+\section{谱系作为图}
+
+若将实线箭头读作引用，可得三种转移模式。
+
+\begin{enumerate}
+\item \textbf{中国→美国：位置编码与键值压缩。} RoPE（RoFormer，2021）为 LLaMA（2023）所采纳；
+MLA（DeepSeek-V2，2024）成为其后一切键值预算方案之参照设计，包括美国混合模型内部之门控变体。
+\item \textbf{美国→中国：注意力共享、训练目标与专家特化。} GQA（Google，2023）几乎即刻出现于
+DeepSeek LLM 67B 之 64Q/8KV；MTP（Meta FAIR，2024）为 DeepSeek-V3 所采纳，其后又被用作可复用
+草稿层；DeepSeekMoE 之"细粒度＋共享"切分建立于 GShard 式 top-$K$ 之上；OLMoE 之 8/64 配方为开源
+参照点；Gated DeltaNet（MIT/NVIDIA，2024）为 Qwen3-Next 与 Kimi 线性层之直接先导。
+\item \textbf{无引用之趋同。} 2026 年一簇——DSA 与 GLM-5 之 DSA、Kimi K3 之 69 KDA + 24 门控 MLA、
+Qwen4 之 30 DeltaNet + 10 GQA、MiMo 之 5:1 滑窗、Amazon Ergo 之 3:1——系同一套预算算术之不同实现：
+\emph{保持固定比例之全局层，其余改为局部或循环，并以全局层承担检索}。图以虚线绘之，此为诚实之
+处理：设计趋同，而引用未必俱在。
+\end{enumerate}
+
+{\small
+\begin{longtable}{@{}p{4.3cm}p{2.0cm}p{1.35cm}p{6.2cm}@{}}
+\caption{术语台账。"arXiv"指已查得并阅读一手文献；"博客"指仅有官方发布；\unver{} 指仅有图中
+信息、未查得一手文献。日期为首次 arXiv 提交日期（若有）。\label{tab:ledger}}\\[2pt]
+\toprule
+术语 & 出处 & 来源 & 备注 \\
+\midrule
+\endfirsthead
+\multicolumn{4}{@{}l}{\small\emph{表 1（续）}}\\
+\toprule
+术语 & 出处 & 来源 & 备注 \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Transformer & 1706.03762, 2017-06-12 & arXiv & 仅注意力，无循环 \\
+GPT & 2018-06-11 & 博客 & 仅解码器，12 层 \\
+Universal Transformer & 1807.03819, 2018-07-10 & arXiv & 循环深度，逐位置停机 \\
+RMSNorm & 1910.07467, 2019-10-16 & arXiv & 去除减均值 \\
+MQA & 1911.02150, 2019-11-06 & arXiv & 单一键值头 \\
+SwiGLU & 2002.05202, 2020-02-12 & arXiv & 门控前馈 \\
+Longformer & 2004.05150, 2020-04-10 & arXiv & 局部窗口＋全局 token \\
+RoPE / RoFormer & 2104.09864, 2021-04-20 & arXiv & 旋转，效果上相对 \\
+Primer & 2109.08668, 2021-09-17 & arXiv & Q/K/V 上深度卷积，ReLU$^2$ \\
+N-Grammer & 2207.06366, 2022-07-13 & arXiv & 隐空间 n-gram \\
+LLaMA & 2302.13971, 2023-02-27 & arXiv & RoPE + RMSNorm + SwiGLU \\
+ViT-22B (QK-Norm) & 2302.05442, 2023-02-10 & arXiv & 大规模下之 QK 归一化 \\
+GQA & 2305.13245, 2023-05-22 & arXiv & 中间键值头数＋升训 \\
+注意力汇 & 2309.17453, 2023-09-29 & arXiv & StreamingLLM \\
+Mamba / Mamba-2 & 2312.00752 / 2405.21060 & arXiv & SSM，状态空间对偶 \\
+DeepSeekMoE & 2401.06066, 2024-01-11 & arXiv & 细粒度＋共享专家 \\
+MTP & 2404.19737, 2024-04-30 & arXiv & 共享主干上 $n$ 个输出头 \\
+DeepSeek-V2 (MLA) & 2405.04434, 2024-05-07 & arXiv & 键值以隐向量缓存 \\
+无辅助损失均衡 & 2408.15664, 2024-08-28 & arXiv & 路由偏置，无辅助损失 \\
+OLMoE & 2409.02060, 2024-09-03 & arXiv & 8/64 专家，激活 1B \\
+Gated DeltaNet & 2412.06464, 2024-12-09 & arXiv & Mamba2 上门控＋delta 规则 \\
+DeepSeek-V3 & 2412.19437, 2024-12-27 & arXiv & MLA + MoE + MTP，671B/37B \\
+Qwen3 & 2505.09388, 2025-05-14 & arXiv & QK-Norm，思考模式 \\
+门控注意力 & 2505.06708, 2025-05-10 & arXiv & sigmoid 输出门，无汇 \\
+Kimi K2 & 2507.20534, 2025-07-28 & arXiv & 1T/32B，MuonClip QK-clip \\
+gpt-oss-120b & 2025-08-05 & 博客 & 学习汇，128-token 窗口 \\
+Qwen3-Next & 2025-09-11 & 博客 & 36 GDN + 12 门控 GQA \\
+Kimi Linear (KDA) & 2510.26692, 2025-10-30 & arXiv & 逐通道门控 \\
+DeepSeek-V3.2 (DSA) & 2512.02556, 2025-12-02 & arXiv & 稀疏注意力，2k token/查询 \\
+Nemotron 3 (LatentMoE) & 2512.20856, 2025-12-24 & arXiv & MoE 混合 Mamba--Transformer \\
+MiMo-V2-Flash & 2601.02780, 2026-01-06 & arXiv & SWA 5:1，128-token 窗口 \\
+GLM-5 & 2602.15763, 2026-02-17 & arXiv & 采用 DSA \\
+DFlash & 2602.06036, 2026-02-05 & arXiv & 块扩散起草 \\
+Attention Residuals & 2603.15031, 2026-03-16 & arXiv & 跨深度 softmax \\
+Muse Spark & 2606.12429, 2026-05-14 & arXiv & 仅安全报告 \\
+DSpark & 2607.05147, 2026-07-06 & arXiv & 半自回归起草 \\
+Kimi K3 & 2607.24653, 2026-07-27 & arXiv & 2.8T/104B，KDA + AttnRes \\
+Trinity Large Base & --- & \unver & sigmoid 输出门（据图） \\
+Inkling 2 Small / Mini & --- & \unver & 分块 AttnRes，层重复 \\
+Marlin Mochi & --- & \unver & 路由分数分位数 \\
+分位数均衡 & --- & \unver & 图中归于苏剑林，2026-02 \\
+Olmicro & --- & \unver & DeltaNet + 门控 GQA \\
+Amazon Ergo & --- & \unver & 1.1T，路由偏置，共享专家 \\
+Qwen4 / 3.8-Flash-Next & --- & \unver & n-gram PLE，3:1 混合 \\
+GLM-5.4 & --- & \unver & 中间 28 层重复 \\
+多头哈希 & --- & \unver & 仅为导轨标签 \\
+\end{longtable}
+}
+
+\section{该图之所长与当慎之处}
+
+\paragraph{所长。}该图之核心主张——此一时期之进展主要为\emph{一家机构之稳定器为另一家所复用}——
+可经受文献检验。三个案例于两个方向皆有文献可征：MLA 自 DeepSeek 流至 Kimi 与 AMD 之模型；
+QK-norm 自视觉模型（ViT-22B）流入 Qwen3，又以 QK-clip 之形式流入 Kimi 之优化器；2025 年 5 月之
+门控注意力研究，至 2026 年 1 月已为某款模型之标志性特征。
+
+\paragraph{当慎之处。}谨陈三点。其一，2026 年一栏以月为刻度，其中若干标签仅有图之一源，故分位数
+均衡、多头哈希、Marlin Mochi 之类名目，宜视为待核线索而非既成事实。其二，箭头所系之日期为
+\emph{采纳}之日而非发明之日——RoPE 发明于 2021 年，而其在美国之采纳在 2023 年，此一时间差方为
+关键所在。其三，箭头所编码者为引用而非影响，故连接两个共享设计之模型的虚线，实为关于设计空间之
+假设，其相似亦可能出于趋同。
+
+\paragraph{模式之下的模式。}自首至尾读之，该图所记录者，乃一种架构共识之形成：各机构今皆以同一
+方式调校四类预算——\emph{键值预算}（先共享头，再压缩，再稀疏化查询）、\emph{深度预算}（先循环层，
+再作跨深度注意力）、\emph{局部性预算}（窗口、汇，及约 3:1 之混合）、\emph{容量预算}（细粒度专家、
+共享专家、隐空间专家、基于偏置之均衡）。2026 年之模型实现各异，而算术一致——此即图之右栏乍观之下
+如同同一设计五度重绘之缘由。
+
+\begin{thebibliography}{99}\small
+\setlength{\itemsep}{0pt}
+
+\bibitem{transformer} A.~Vaswani, N.~Shazeer, N.~Parmar, J.~Uszkoreit, L.~Jones, A.~Gomez,
+{\L}.~Kaiser, I.~Polosukhin. Attention Is All You Need. arXiv:1706.03762, 2017.
+\bibitem{ut} M.~Dehghani, S.~Gouws, O.~Vinyals, J.~Uszkoreit, {\L}.~Kaiser. Universal Transformers.
+arXiv:1807.03819, 2018.
+\bibitem{rmsnorm} B.~Zhang, R.~Sennrich. Root Mean Square Layer Normalization. arXiv:1910.07467, 2019.
+\bibitem{mqa} N.~Shazeer. Fast Transformer Decoding: One Write-Head is All You Need.
+arXiv:1911.02150, 2019.
+\bibitem{swiglu} N.~Shazeer. GLU Variants Improve Transformer. arXiv:2002.05202, 2020.
+\bibitem{longformer} I.~Beltagy, M.~E.~Peters, A.~Cohan. Longformer: The Long-Document Transformer.
+arXiv:2004.05150, 2020.
+\bibitem{roformer} J.~Su, Y.~Lu, S.~Pan, A.~Murtadha, B.~Wen, Y.~Liu. RoFormer: Enhanced Transformer
+with Rotary Position Embedding. arXiv:2104.09864, 2021.
+\bibitem{primer} D.~R.~So, W.~Ma\'nke, H.~Liu, Z.~Dai, N.~Shazeer, Q.~Le. Primer: Searching for
+Efficient Transformers for Language Modeling. arXiv:2109.08668, 2021.
+\bibitem{ngrammer} A.~Roy, R.~Anil, G.~Lai, B.~Lee, J.~Zhao, S.~Zhang, S.~Wang, Y.~Wu. N-Grammer:
+Augmenting Transformers with latent n-grams. arXiv:2207.06366, 2022.
+\bibitem{vit22b} M.~Dehghani, J.~Djolonga, B.~Mustafa, et al. Scaling Vision Transformers to 22
+Billion Parameters. arXiv:2302.05442, 2023.
+\bibitem{llama} H.~Touvron, T.~Lavril, G.~Izacard, X.~Martinet, et al. LLaMA: Open and Efficient
+Foundation Language Models. arXiv:2302.13971, 2023.
+\bibitem{gqa} J.~Ainslie, J.~Lee-Thorp, M.~de Jong, Y.~Zemlyanskiy, F.~Lebr\'on, S.~Sanghai. GQA:
+Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints. arXiv:2305.13245,
+2023.
+\bibitem{sinks} G.~Xiao, Y.~Tian, B.~Chen, S.~Han, M.~Lewis. Efficient Streaming Language Models with
+Attention Sinks. arXiv:2309.17453, 2023.
+\bibitem{mamba} A.~Gu, T.~Dao. Mamba: Linear-Time Sequence Modeling with Selective State Spaces.
+arXiv:2312.00752, 2023.
+\bibitem{dsmoe} D.~Dai, C.~Deng, C.~Zhao, R.~X.~Xu, et al. DeepSeekMoE: Towards Ultimate Expert
+Specialization in Mixture-of-Experts Language Models. arXiv:2401.06066, 2024.
+\bibitem{mtp} F.~Gloeckle, B.~Youbi Idrissi, B.~Rozi\`ere, D.~Lopez-Paz, G.~Synnaeve. Better \&
+Faster Large Language Models via Multi-token Prediction. arXiv:2404.19737, 2024.
+\bibitem{dsv2} DeepSeek-AI. DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts
+Language Model. arXiv:2405.04434, 2024.
+\bibitem{ssd} T.~Dao, A.~Gu. Transformers are SSMs: Generalized Models and Efficient Algorithms
+Through Structured State Space Duality. arXiv:2405.21060, 2024.
+\bibitem{lossfree} L.~Wang, H.~Gao, C.~Zhao, X.~Sun, D.~Dai. Auxiliary-Loss-Free Load Balancing
+Strategy for Mixture-of-Experts. arXiv:2408.15664, 2024.
+\bibitem{olmoe} N.~Muennighoff, L.~Soldaini, D.~Groeneveld, K.~Lo, et al. OLMoE: Open Mixture-of-
+Experts Language Models. arXiv:2409.02060, 2024.
+\bibitem{gdn} S.~Yang, J.~Kautz, A.~Hatamizadeh. Gated Delta Networks: Improving Mamba2 with Delta
+Rule. arXiv:2412.06464, 2024.
+\bibitem{dsv3} DeepSeek-AI. DeepSeek-V3 Technical Report. arXiv:2412.19437, 2024.
+\bibitem{qwen3} A.~Yang, A.~Li, B.~Yang, B.~Zhang, et al. Qwen3 Technical Report. arXiv:2505.09388,
+2025.
+\bibitem{gatedattn} Z.~Qiu, Z.~Wang, B.~Zheng, Z.~Huang, et al. Gated Attention for Large Language
+Models: Non-linearity, Sparsity, and Attention-Sink-Free. arXiv:2505.06708, 2025.
+\bibitem{kimik2} Kimi Team. Kimi K2: Open Agentic Intelligence. arXiv:2507.20534, 2025.
+\bibitem{kimilinear} Kimi Team. Kimi Linear: An Expressive, Efficient Attention Architecture.
+arXiv:2510.26692, 2025.
+\bibitem{dsv32} DeepSeek-AI. DeepSeek-V3.2: Pushing the Frontier of Open Large Language Models.
+arXiv:2512.02556, 2025.
+\bibitem{nemotron3} NVIDIA. NVIDIA Nemotron 3: Efficient and Open Intelligence. arXiv:2512.20856,
+2025.
+\bibitem{mimo} Xiaomi LLM-Core Team. MiMo-V2-Flash Technical Report. arXiv:2601.02780, 2026.
+\bibitem{dflash} J.~Chen, Y.~Liang, Z.~Liu. DFlash: Block Diffusion for Flash Speculative Decoding.
+arXiv:2602.06036, 2026.
+\bibitem{glm5} GLM-5-Team. GLM-5: from Vibe Coding to Agentic Engineering. arXiv:2602.15763, 2026.
+\bibitem{attnres} Kimi Team (G.~Chen, Y.~Zhang, J.~Su, et al.). Attention Residuals.
+arXiv:2603.15031, 2026.
+\bibitem{musepark} C.~Menghini, P.~Ney, H.~Kwisaba, et al. Muse Spark Safety \& Preparedness Report.
+arXiv:2606.12429, 2026.
+\bibitem{dspark} X.~Cheng, X.~Yu, C.~Shao, J.~Li, et al. DSpark: Confidence-Scheduled Speculative
+Decoding with Semi-Autoregressive Generation. arXiv:2607.05147, 2026.
+\bibitem{kimik3} Kimi Team. Kimi K3: Open Frontier Intelligence. arXiv:2607.24653, 2026.
+\bibitem{loopq} R.~Fang, H.-W.~Chen, C.-M.~Cheng, M.-S.~Chen. LoopQ: Quantization for Looped Language
+Models. arXiv:2605.16343, 2026.
+\bibitem{chart} S.~Raschka. How US and Chinese LLMs Build on Each Other. Ahead of AI,
+magazine.sebastianraschka.com, 12 December 2026. 图：``How LLMs build on each other'',
+llm-gallery.com.
+
+\end{thebibliography}
+
+\end{document}

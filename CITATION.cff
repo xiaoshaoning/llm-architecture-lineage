@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this document, please cite it as below."
+title: "A Lexicon of Modern LLM Architecture: History and Mechanics of the Components in 'How LLMs Build on Each Other'"
+abstract: >-
+  A term-by-term study of the mechanisms named in Sebastian Raschka's timeline chart
+  "How LLMs build on each other": origin, mechanism, and documented transfer between
+  U.S. and Chinese labs, with every entry traced to primary literature where available.
+type: report
+version: 1.0.0
+date-released: 2026-12-13
+license: CC-BY-4.0
+keywords:
+  - large language models
+  - transformer architecture
+  - mixture of experts
+  - rotary position embedding
+  - grouped-query attention
+  - multi-head latent attention
+  - linear attention
+  - speculative decoding
