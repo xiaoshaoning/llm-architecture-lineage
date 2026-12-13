@@ -65,6 +65,12 @@ make clean  # remove aux/log/bbl files and paper/generated/
 To change a citation or a term's status, edit `paper/refs.bib` or `data/ledger.csv` — never the
 `.tex` files, which no longer contain either.
 
+The build is reproducible: `SOURCE_DATE_EPOCH` is pinned in the Makefile, so rebuilding does not
+produce a "modified" PDF and the committed files stay in sync with the sources.
+
+`make pages` rasterises both PDFs to 150 dpi PNGs under `preview/<edition>/page-NN.png` for
+inspection; that directory is gitignored and removed by `make clean`.
+
 ## Attribution and licence
 
 - Prose (English original and Chinese translation): **CC BY 4.0** — see `LICENSE`.

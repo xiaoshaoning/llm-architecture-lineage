@@ -9,6 +9,9 @@ PYTHON := $(shell python3 -c "print(1)" >/dev/null 2>&1 && echo python3 || echo 
 EN_JOB := $(basename $(EN_SRC))
 ZH_JOB := $(basename $(ZH_SRC))
 PREVIEW := preview
+# Both engines are reproducible when this is set: without it every build embeds a
+# fresh timestamp and the committed PDFs show up as modified after any `make`.
+export SOURCE_DATE_EPOCH := 1797120000
 DPI     ?= 150
 
 .PHONY: all en zh generated pages clean
