@@ -1,3 +1,6 @@
+# local page renders, PNG per page (make pages)
+preview/
+
 # generated LaTeX fragments (built from data/ledger.csv)
 paper/generated/
 

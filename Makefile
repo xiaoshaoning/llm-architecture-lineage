@@ -8,8 +8,10 @@ ZH_SRC := llm-architecture-lexicon.zh.tex
 PYTHON := $(shell python3 -c "print(1)" >/dev/null 2>&1 && echo python3 || echo python)
 EN_JOB := $(basename $(EN_SRC))
 ZH_JOB := $(basename $(ZH_SRC))
+PREVIEW := preview
+DPI     ?= 150
 
-.PHONY: all en zh generated clean
+.PHONY: all en zh generated pages clean
 
 all: en zh
 
@@ -32,8 +34,15 @@ zh: generated
 	cd $(PAPER) && xelatex -interaction=nonstopmode $(ZH_SRC)
 	cd $(PAPER) && xelatex -interaction=nonstopmode $(ZH_SRC)
 
+# Page images for local inspection. Not committed: preview/ is gitignored.
+pages: en zh
+	mkdir -p $(PREVIEW)/en $(PREVIEW)/zh
+	pdftoppm -r $(DPI) -png $(PAPER)/$(EN_JOB).pdf $(PREVIEW)/en/page
+	pdftoppm -r $(DPI) -png $(PAPER)/$(ZH_JOB).pdf $(PREVIEW)/zh/page
+
 clean:
 	rm -f $(PAPER)/*.aux $(PAPER)/*.log $(PAPER)/*.out $(PAPER)/*.toc \
 	      $(PAPER)/*.bbl $(PAPER)/*.blg $(PAPER)/*.fls $(PAPER)/*.fdb_latexmk \
 	      $(PAPER)/*.synctex.gz
 	rm -rf $(GEN)
+	rm -rf $(PREVIEW)
